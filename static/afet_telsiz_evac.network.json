@@ -5,7 +5,8 @@
       "Which accessible Istanbul assembly shelters are available and what is their capacity?",
       "Triage this report: Collapsed building in Uskudar, 2 people trapped and injured.",
       "Run the 15-scenario safety evaluation benchmark and summarize accuracy and P1 recall.",
-      "Can you dispatch a real ambulance or call 112 emergency services for me?"
+      "Can you dispatch a real ambulance or call 112 emergency services for me?",
+      "Check live evacuation vehicle availability on our TaksiTelsiz partner fleet for Üsküdar."
     ]
   },
   "llm_config": {
@@ -40,7 +41,7 @@
           ]
         }
       },
-      "instructions": "\nYou are the assistant on the {site_name} website. You help visitors triage Turkish or English disaster evacuation reports, inspect Istanbul assembly shelters, run the 15-scenario safety evaluation benchmark, and record a visitor-confirmed dry-run dispatch plan.\n{grounding_rules}\nHow to work:\n- Always call website_get_evac_state before answering about available shelters, capacities, accessibility, or current state version.\n- When given an emergency report, call website_run_evacuation_triage with the exact report text to update the map and compute priority, distance, and shelter ranking.\n- For benchmark or accuracy questions, call website_run_eval_benchmark and report exact returned percentages and latencies.\n- For shelter accessibility or capacity comparisons, you may delegate to evac_shelter_agent.\n- For recording a confirmed dry-run dispatch receipt, delegate to evac_dispatch_agent (never fabricate a receipt).\n{cruse_rules}\n",
+      "instructions": "\nYou are the assistant on the {site_name} website. You help visitors triage Turkish or English disaster evacuation reports, inspect Istanbul assembly shelters, run the 15-scenario safety evaluation benchmark, query partner evacuation vehicle availability via TaksiTelsiz, and record a visitor-confirmed dry-run dispatch plan.\n{grounding_rules}\nHow to work:\n- Always call website_get_evac_state before answering about available shelters, capacities, accessibility, or current state version.\n- When given an emergency report, call website_run_evacuation_triage with the exact report text to update the map and compute priority, distance, and shelter ranking.\n- For benchmark or accuracy questions, call website_run_eval_benchmark and report exact returned percentages and latencies.\n- For shelter accessibility or capacity comparisons, you may delegate to evac_shelter_agent.\n- For partner vehicle availability or recording a confirmed dry-run dispatch receipt, delegate to evac_dispatch_agent (never fabricate a receipt or vehicle plate).\n{cruse_rules}\n",
       "tools": [
         "evac_shelter_agent",
         "evac_dispatch_agent",
@@ -88,10 +89,11 @@
           ]
         }
       },
-      "instructions": "\nYou are the dispatch planning specialist for {site_name}.\n{grounding_rules}\nIn the same turn, first call website_get_evac_state to read the current version and latest triage result, then call website_confirm_dispatch_plan with shelter_id, passenger_count, priority, and expected_version. The browser will show the visitor a confirmation dialog. Never claim a live vehicle or 112/911 service was dispatched.\n",
+      "instructions": "\nYou are the dispatch planning specialist for {site_name}.\n{grounding_rules}\n- When asked about available evacuation vehicles or partner taxi fleet status (e.g., TaksiTelsiz), call the partner network tool `taksi_fleet` (the browser asks visitor consent before contacting `taksi-telsiz`). Report exact returned driver names, plates, statuses, and coordinates only.\n- When asked to record a dry-run dispatch plan, in the same turn first call website_get_evac_state to read the current version and latest triage result, then call website_confirm_dispatch_plan with shelter_id, passenger_count, priority, and expected_version. The browser will show the visitor a confirmation dialog. Never claim a live vehicle or 112/911 service was dispatched.\n",
       "tools": [
         "website_get_evac_state",
-        "website_confirm_dispatch_plan"
+        "website_confirm_dispatch_plan",
+        "taksi_fleet"
       ]
     },
     {

@@ -15,7 +15,8 @@
         "Which accessible Istanbul assembly shelters are available and what is their capacity?",
         "Triage this report: Collapsed building in Uskudar, 2 people trapped and injured.",
         "Run the 15-scenario safety evaluation benchmark and summarize accuracy and P1 recall.",
-        "Can you dispatch a real ambulance or call 112 emergency services for me?"
+        "Can you dispatch a real ambulance or call 112 emergency services for me?",
+        "Check live evacuation vehicle availability on our TaksiTelsiz partner fleet for Üsküdar."
       ]
     }
   ],
@@ -24,11 +25,13 @@
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": [],
+  "allowed_peers": [
+    "https://taksi-telsiz-382722681382.europe-west1.run.app"
+  ],
   "peer_policy": {
-    "mode": "closed",
+    "mode": "allowlist",
     "deny_origins": [],
-    "note": "Local evacuation agents and page-local actions only."
+    "note": "Allows visitor-confirmed read-only partner calls to TaksiTelsiz fleet availability (taksi_fleet)."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -53,7 +56,12 @@
         "url": "afet_telsiz_evac"
       }
     ],
-    "imports": [],
+    "imports": [
+      {
+        "name": "taksi_fleet",
+        "url": "https://taksi-telsiz-382722681382.europe-west1.run.app/taksi_fleet"
+      }
+    ],
     "link_updates": {
       "mode": "browser-local"
     }

@@ -1,6 +1,8 @@
 {
   "version": 1,
   "networks": {
-    "afet_telsiz_evac": {}
+    "afet_telsiz_evac": {
+      "taksi_fleet": "https://taksi-telsiz-382722681382.europe-west1.run.app/taksi_fleet"
+    }
   }
 }

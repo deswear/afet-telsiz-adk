@@ -131,12 +131,13 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
 
-    def _send_bytes(self, status: int, content_type: str, body: bytes, cors_open: bool = False) -> None:
+    def _send_bytes(self, status: int, content_type: str, body: bytes, cors_open: bool = False, allow_cross_origin_frame: bool = False) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        if not allow_cross_origin_frame:
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "no-referrer")
         if cors_open:
             self.send_header("Access-Control-Allow-Origin", "*")
@@ -211,7 +212,13 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
             rel = str(target.relative_to(STATIC_DIR.resolve())).replace("\\", "/")
             suffix = target.suffix.lower()
             ctype = MIME_TYPES.get(suffix, "application/octet-stream")
-            return self._send_bytes(200, ctype, target.read_bytes(), cors_open=_needs_cors(rel, suffix))
+            return self._send_bytes(
+                200,
+                ctype,
+                target.read_bytes(),
+                cors_open=_needs_cors(rel, suffix),
+                allow_cross_origin_frame=rel.startswith("bridge/"),
+            )
         return self._send_json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:  # noqa: N802
