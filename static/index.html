@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AfetTelsiz / EvacDispatch ADK — Evacuation Console</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --ink: #111827;
+      --muted: #5b6472;
+      --line: #d7dce2;
+      --p1: #b91c1c;
+      --p2: #b45309;
+      --ok: #15803d;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--bg); line-height: 1.5; }
+
+    header {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+    header p { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; }
+
+    .header-right { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+
+    .lang-switch { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 0.82rem; }
+    .lang-btn {
+      appearance: none;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 2px 2px 3px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lang-btn.active { color: var(--ink); border-bottom-color: var(--ink); }
+    .lang-sep { color: var(--line); }
+
+    main {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 24px 24px 64px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+      gap: 40px;
+    }
+
+    @media (max-width: 880px) { main { grid-template-columns: 1fr; gap: 32px; } }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .presets { margin-bottom: 22px; border-bottom: 1px solid var(--line); }
+
+    .preset {
+      appearance: none;
+      width: 100%;
+      border: 0;
+      border-top: 1px solid var(--line);
+      background: transparent;
+      text-align: left;
+      padding: 10px 4px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font: inherit;
+      color: var(--ink);
+    }
+
+    .preset:hover { background: rgba(17, 24, 39, 0.04); }
+    .preset .tag { font-weight: 700; font-size: 0.8rem; font-family: var(--mono); white-space: nowrap; }
+    .tag.p1 { color: var(--p1); }
+    .tag.p2 { color: var(--p2); }
+    .tag.p3 { color: var(--ok); }
+    .preset .sample { color: var(--muted); font-size: 0.83rem; text-align: right; }
+
+    textarea {
+      width: 100%;
+      min-height: 82px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font: inherit;
+      background: #fff;
+      color: var(--ink);
+      margin-bottom: 12px;
+    }
+
+    .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+    button.primary { background: var(--ink); color: #fff; border: 1px solid var(--ink); padding: 8px 15px; border-radius: 4px; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+    button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: 8px 15px; border-radius: 4px; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+
+    .decision-banner {
+      margin: 0 0 12px;
+      padding: 10px 0 10px 12px;
+      border-left: 3px solid var(--ink);
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .decision-banner.p1 { border-left-color: var(--p1); color: #7f1d1d; }
+    .decision-banner.p2 { border-left-color: var(--p2); color: #78350f; }
+
+    .trace-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      padding: 12px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 14px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+    }
+    .trace-row .label { color: var(--muted); display: block; font-size: 0.72rem; }
+    .trace-row .val { font-weight: 700; font-size: 0.88rem; }
+    .trace-row .ms { color: var(--muted); font-size: 0.73rem; }
+
+    .alt-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 0.84rem;
+    }
+    .alt-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .underline-tabs {
+      display: flex;
+      gap: 20px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      padding: 0 0 10px;
+      margin-bottom: -1px;
+      cursor: pointer;
+    }
+    .tab-btn.active { color: var(--ink); border-bottom-color: var(--ink); }
+    .tab-panel[hidden] { display: none; }
+
+    .map-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #fff;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .map-meta {
+      margin: 10px 0 0;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.8rem;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+    .legend-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+    .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-p1 { background: var(--p1); }
+    .dot-ok { background: var(--ok); }
+    .dot-alt { background: #6b7280; }
+
+    pre {
+      margin: 0 0 16px;
+      padding: 12px;
+      background: #111827;
+      color: #e5e7eb;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      overflow-x: auto;
+      border-radius: 4px;
+      max-height: 230px;
+    }
+
+    .subhead { margin: 14px 0 8px; font-size: 0.84rem; font-weight: 600; color: var(--muted); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; font-family: var(--mono); }
+    th, td { text-align: left; padding: 6px 5px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; }
+    .ok { color: var(--ok); font-weight: 600; }
+    .err { color: var(--p1); font-weight: 600; }
+    .muted { color: var(--muted); font-size: 0.83rem; }
+    .eval-summary-bar {
+      margin: 0 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--ink);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AfetTelsiz / EvacDispatch ADK</h1>
+      <p id="modeMetaLine">Mode: Dry-run simulation (live dispatch locked) · Distance: Offline Haversine fallback</p>
+    </div>
+    <div class="header-right">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-lang="en">EN</button>
+        <span class="lang-sep">|</span>
+        <button type="button" class="lang-btn" data-lang="tr">TR</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2 data-i18n="secScenarios">1. One-Click Emergency Scenarios</h2>
+      <div class="presets">
+        <button type="button" class="preset" data-text="Collapsed building in Uskudar, 2 people trapped and injured, send help">
+          <span class="tag p1">P1_LIFE_THREAT</span>
+          <span class="sample">Collapsed building in Uskudar (2 trapped)...</span>
+        </button>
+        <button type="button" class="preset" data-text="Kadikoy Iskele onunde enkaz altinda 3 yarali var acil yardim">
+          <span class="tag p1">P1 (TR)</span>
+          <span class="sample">Kadıköy enkaz altında 3 yaralı...</span>
+        </button>
+        <button type="button" class="preset" data-text="Uskudar meydaninda 2 engelli ve yasli vatandas tahliye bekliyor">
+          <span class="tag p2">P2_VULNERABLE</span>
+          <span class="sample">Üsküdar 2 disabled/elderly (accessible required)...</span>
+        </button>
+        <button type="button" class="preset" data-text="Taksim meydaninda 4 kisi toplanma alanina ulasmak istiyor">
+          <span class="tag p3">P3_GENERAL</span>
+          <span class="sample">Taksim 4 people general evacuation...</span>
+        </button>
+      </div>
+
+      <h2 data-i18n="secReport">2. Incident Report</h2>
+      <textarea id="reportInput" placeholder="Describe emergency location, injuries, or accessibility needs...">Collapsed building in Uskudar, 2 people trapped and injured, send help</textarea>
+      <div class="actions">
+        <button id="runBtn" type="button" class="primary" data-i18n="btnRun">Run 3-Agent Pipeline</button>
+        <button id="evalBtn" type="button" class="secondary" data-i18n="btnEval">Run 15-Scenario Eval</button>
+        <span id="statusText" class="muted">Ready</span>
+      </div>
+
+      <div id="traceBox" hidden>
+        <p id="decisionBanner" class="decision-banner"></p>
+        <div class="trace-row">
+          <div>
+            <span class="label">1. evac_triage_agent</span>
+            <span id="triageOut" class="val">-</span>
+            <span id="triageMs" class="ms"></span>
+          </div>
+          <div>
+            <span class="label">2. evac_shelter_agent</span>
+            <span id="shelterOut" class="val">-</span>
+            <span id="shelterMs" class="ms"></span>
+          </div>
+          <div>
+            <span class="label">3. evac_dispatch_agent</span>
+            <span id="dispatchOut" class="val">-</span>
+            <span id="dispatchMs" class="ms"></span>
+          </div>
+        </div>
+        <h3 class="subhead" data-i18n="secAlternatives">Candidate Shelters</h3>
+        <ul id="altList" class="alt-list"></ul>
+      </div>
+    </section>
+
+    <section>
+      <div class="underline-tabs" role="tablist" aria-label="Results view">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="map" data-i18n="tabMap">Map</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="eval" data-i18n="tabEval">Eval (15)</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="trace" data-i18n="tabTrace">Technical Trace</button>
+      </div>
+
+      <div id="panelMap" class="tab-panel active">
+        <svg id="evacMap" class="map-svg" viewBox="0 0 360 220" role="img" aria-label="Evacuation shelter distance map"></svg>
+        <div class="map-meta">
+          <span class="legend-row">
+            <span class="leg-item"><i class="dot dot-p1"></i><span data-i18n="legIncident">Incident</span></span>
+            <span class="leg-item"><i class="dot dot-ok"></i><span data-i18n="legSelected">Selected shelter</span></span>
+            <span class="leg-item"><i class="dot dot-alt"></i><span data-i18n="legAlt">Alternative</span></span>
+          </span>
+          <span id="distanceMethodLine">Method: pending</span>
+        </div>
+      </div>
+
+      <div id="panelEval" class="tab-panel" hidden>
+        <p id="evalSummary" class="eval-summary-bar" data-i18n="evalPending">Not run yet. Click "Run 15-Scenario Eval".</p>
+        <table id="evalTable" hidden>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th data-i18n="thExp">Expected</th>
+              <th data-i18n="thGot">Actual</th>
+              <th data-i18n="thShelter">Shelter</th>
+              <th data-i18n="thAcc">Access</th>
+              <th>ms</th>
+              <th data-i18n="thStatus">Status</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div id="panelTrace" class="tab-panel" hidden>
+        <h3 class="subhead" data-i18n="sqlTitle">BigQuery GIS Query (ST_DISTANCE)</h3>
+        <pre id="sqlOut">Run a scenario to inspect the parameterized BigQuery SQL query.</pre>
+        <h3 class="subhead" data-i18n="jsonTitle">Dispatch Payload (dry-run JSON)</h3>
+        <pre id="payloadOut">Run a scenario to inspect the structured dispatch payload.</pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const I18N = {
+        en: {
+          secScenarios: '1. One-Click Emergency Scenarios',
+          secReport: '2. Incident Report',
+          btnRun: 'Run 3-Agent Pipeline',
+          btnEval: 'Run 15-Scenario Eval',
+          secAlternatives: 'Ranked Assembly Shelters',
+          tabMap: 'Map',
+          tabEval: 'Eval (15)',
+          tabTrace: 'Technical Trace',
+          legIncident: 'Incident',
+          legSelected: 'Selected shelter',
+          legAlt: 'Alternative',
+          evalPending: 'Not run yet. Click "Run 15-Scenario Eval".',
+          thExp: 'Expected',
+          thGot: 'Actual',
+          thShelter: 'Shelter',
+          thAcc: 'Access',
+          thStatus: 'Status',
+          sqlTitle: 'BigQuery GIS Query (ST_DISTANCE)',
+          jsonTitle: 'Dispatch Payload (dry-run JSON)',
+          ready: 'Ready',
+          running: 'Running...',
+        },
+        tr: {
+          secScenarios: '1. Tek Tık Afet Senaryoları',
+          secReport: '2. İhbar Metni',
+          btnRun: '3-Ajan Hattını Çalıştır',
+          btnEval: '15 Senaryo Eval Çalıştır',
+          secAlternatives: 'Sıralanan Toplanma Alanları',
+          tabMap: 'Harita',
+          tabEval: 'Eval (15)',
+          tabTrace: 'Teknik İz',
+          legIncident: 'Olay',
+          legSelected: 'Seçilen sığınak',
+          legAlt: 'Alternatif',
+          evalPending: 'Henüz çalıştırılmadı. "15 Senaryo Eval Çalıştır" düğmesine basın.',
+          thExp: 'Beklenen',
+          thGot: 'Çıktı',
+          thShelter: 'Sığınak',
+          thAcc: 'Eriş.',
+          thStatus: 'Durum',
+          sqlTitle: 'BigQuery GIS Sorgusu (ST_DISTANCE)',
+          jsonTitle: 'Sevk Çıktısı (dry-run JSON)',
+          ready: 'Hazır',
+          running: 'Çalıştırılıyor...',
+        },
+      };
+
+      let lang = 'en';
+      let lastResult = null;
+      let healthInfo = null;
+
+      const modeMetaLine = document.getElementById('modeMetaLine');
+      const reportInput = document.getElementById('reportInput');
+      const runBtn = document.getElementById('runBtn');
+      const evalBtn = document.getElementById('evalBtn');
+      const statusText = document.getElementById('statusText');
+      const traceBox = document.getElementById('traceBox');
+      const decisionBanner = document.getElementById('decisionBanner');
+      const triageOut = document.getElementById('triageOut');
+      const triageMs = document.getElementById('triageMs');
+      const shelterOut = document.getElementById('shelterOut');
+      const shelterMs = document.getElementById('shelterMs');
+      const dispatchOut = document.getElementById('dispatchOut');
+      const dispatchMs = document.getElementById('dispatchMs');
+      const altList = document.getElementById('altList');
+      const evacMap = document.getElementById('evacMap');
+      const distanceMethodLine = document.getElementById('distanceMethodLine');
+      const payloadOut = document.getElementById('payloadOut');
+      const sqlOut = document.getElementById('sqlOut');
+      const evalSummary = document.getElementById('evalSummary');
+      const evalTable = document.getElementById('evalTable');
+      const evalBody = evalTable.querySelector('tbody');
+
+      function updateModeMeta() {
+        const bq = healthInfo && healthInfo.bigqueryConfigured;
+        const live = healthInfo && healthInfo.liveDispatchEnabled;
+        if (lang === 'tr') {
+          modeMetaLine.textContent =
+            'Mod: ' + (live ? 'Canlı sevk yetkili' : 'Dry-run simülasyon (canlı sevk kilitli)') +
+            ' · Mesafe: ' + (bq ? 'BigQuery ST_DISTANCE' : 'Çevrimdışı Haversine yedek');
+        } else {
+          modeMetaLine.textContent =
+            'Mode: ' + (live ? 'Live dispatch enabled' : 'Dry-run simulation (live dispatch locked)') +
+            ' · Distance: ' + (bq ? 'BigQuery ST_DISTANCE' : 'Offline Haversine fallback');
+        }
+      }
+
+      function applyLang(next) {
+        lang = next === 'tr' ? 'tr' : 'en';
+        document.documentElement.lang = lang;
+        document.querySelectorAll('.lang-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-lang') === lang);
+        });
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const k = el.getAttribute('data-i18n');
+          if (k && I18N[lang][k]) el.textContent = I18N[lang][k];
+        });
+        updateModeMeta();
+        if (lastResult) renderEvacResult(lastResult);
+      }
+
+      function switchTab(name) {
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          const active = b.getAttribute('data-tab') === name;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        document.getElementById('panelMap').hidden = name !== 'map';
+        document.getElementById('panelEval').hidden = name !== 'eval';
+        document.getElementById('panelTrace').hidden = name !== 'trace';
+      }
+
+      function svgEl(tag, attrs) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        Object.keys(attrs || {}).forEach((k) => el.setAttribute(k, String(attrs[k])));
+        return el;
+      }
+
+      function renderMap(data) {
+        while (evacMap.firstChild) evacMap.removeChild(evacMap.firstChild);
+        const triage = data.triage;
+        const selected = data.selected_shelter;
+        const alternatives = Array.isArray(data.alternative_shelters) ? data.alternative_shelters : [];
+        const allShelters = [selected].concat(alternatives).filter(Boolean);
+
+        const pts = [{ lat: triage.lat, lng: triage.lng }].concat(allShelters.map((s) => ({ lat: s.lat, lng: s.lng })));
+        let minLat = Math.min.apply(null, pts.map((p) => p.lat));
+        let maxLat = Math.max.apply(null, pts.map((p) => p.lat));
+        let minLng = Math.min.apply(null, pts.map((p) => p.lng));
+        let maxLng = Math.max.apply(null, pts.map((p) => p.lng));
+        const padLat = Math.max(0.012, (maxLat - minLat) * 0.25);
+        const padLng = Math.max(0.018, (maxLng - minLng) * 0.25);
+        minLat -= padLat;
+        maxLat += padLat;
+        minLng -= padLng;
+        maxLng += padLng;
+
+        const W = 360;
+        const H = 220;
+        const project = (lat, lng) => ({
+          x: Math.round((28 + ((lng - minLng) / Math.max(0.001, maxLng - minLng)) * (W - 56)) * 10) / 10,
+          y: Math.round((H - 24 - ((lat - minLat) / Math.max(0.001, maxLat - minLat)) * (H - 48)) * 10) / 10,
+        });
+
+        for (let i = 1; i <= 3; i += 1) {
+          evacMap.appendChild(svgEl('line', { x1: (W / 4) * i, y1: 0, x2: (W / 4) * i, y2: H, stroke: '#eef0f3', 'stroke-width': 1 }));
+          evacMap.appendChild(svgEl('line', { x1: 0, y1: (H / 4) * i, x2: W, y2: (H / 4) * i, stroke: '#eef0f3', 'stroke-width': 1 }));
+        }
+
+        const inc = project(triage.lat, triage.lng);
+        const incColor = triage.priority === 'P1_LIFE_THREAT' ? '#b91c1c' : (triage.priority === 'P2_VULNERABLE_EVAC' ? '#b45309' : '#111827');
+
+        alternatives.forEach((s) => {
+          const sp = project(s.lat, s.lng);
+          evacMap.appendChild(svgEl('line', { x1: inc.x, y1: inc.y, x2: sp.x, y2: sp.y, stroke: '#cbd5e1', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+          evacMap.appendChild(svgEl('circle', { cx: sp.x, cy: sp.y, r: 4.5, fill: '#6b7280' }));
+          const lbl = svgEl('text', { x: sp.x + 7, y: sp.y + 3, fill: '#5b6472', 'font-size': 8.5, 'font-family': 'ui-monospace, monospace' });
+          lbl.textContent = s.shelter_id.replace('SH-IST-', '#') + ' ' + s.distance_km + 'km' + (s.accessible ? ' [A]' : '');
+          evacMap.appendChild(lbl);
+        });
+
+        if (selected) {
+          const sel = project(selected.lat, selected.lng);
+          evacMap.appendChild(svgEl('line', { x1: inc.x, y1: inc.y, x2: sel.x, y2: sel.y, stroke: '#15803d', 'stroke-width': 2.2 }));
+          evacMap.appendChild(svgEl('circle', { cx: sel.x, cy: sel.y, r: 9.5, fill: 'rgba(21,128,61,0.14)', stroke: '#15803d', 'stroke-width': 1.5 }));
+          evacMap.appendChild(svgEl('circle', { cx: sel.x, cy: sel.y, r: 5, fill: '#15803d' }));
+          const midX = (inc.x + sel.x) / 2;
+          const midY = (inc.y + sel.y) / 2 - 5;
+          const distTxt = svgEl('text', { x: midX, y: midY, fill: '#15803d', 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'ui-monospace, monospace' });
+          distTxt.textContent = selected.distance_km + ' km';
+          evacMap.appendChild(distTxt);
+          const sLbl = svgEl('text', { x: sel.x + 11, y: sel.y + 3, fill: '#111827', 'font-size': 9, 'font-weight': 700, 'font-family': 'ui-monospace, monospace' });
+          sLbl.textContent = selected.shelter_id.replace('SH-IST-', '#') + (selected.accessible ? ' [A]' : '');
+          evacMap.appendChild(sLbl);
+        }
+
+        evacMap.appendChild(svgEl('circle', { cx: inc.x, cy: inc.y, r: 10, fill: 'rgba(185,28,28,0.12)', stroke: incColor, 'stroke-width': 1.5 }));
+        evacMap.appendChild(svgEl('circle', { cx: inc.x, cy: inc.y, r: 4.5, fill: incColor }));
+        const incLbl = svgEl('text', { x: inc.x + 12, y: inc.y + 3, fill: incColor, 'font-size': 9, 'font-weight': 700, 'font-family': 'ui-monospace, monospace' });
+        incLbl.textContent = triage.priority.split('_')[0] + ' (' + triage.people_count + ')';
+        evacMap.appendChild(incLbl);
+
+        const methodText = data.shelter_source === 'bigquery' ? 'BigQuery ST_DISTANCE' : 'Offline Haversine fallback';
+        distanceMethodLine.textContent = (lang === 'tr' ? 'Yöntem: ' : 'Method: ') + methodText;
+      }
+
+      function renderEvacResult(data) {
+        lastResult = data;
+        traceBox.hidden = false;
+        const p = data.triage.priority;
+        decisionBanner.className = p === 'P1_LIFE_THREAT' ? 'decision-banner p1' : (p === 'P2_VULNERABLE_EVAC' ? 'decision-banner p2' : 'decision-banner');
+        const method = data.shelter_source === 'bigquery' ? 'BigQuery ST_DISTANCE' : 'offline-haversine';
+        const accLabel = data.selected_shelter.accessible ? (lang === 'tr' ? 'erişilebilir' : 'accessible') : (lang === 'tr' ? 'standart' : 'standard');
+        decisionBanner.textContent = lang === 'tr'
+          ? `${p.split('_')[0]} → ${data.triage.people_count} kişiyi ${data.selected_shelter.name} (${data.selected_shelter.distance_km} km, ${accLabel}) alanına yönlendir · ${method}`
+          : `${p.split('_')[0]} → Route ${data.triage.people_count} people to ${data.selected_shelter.name} (${data.selected_shelter.distance_km} km, ${accLabel}) · ${method}`;
+
+        triageOut.textContent = p.split('_')[0] + ' · ' + data.triage.people_count + 'p';
+        triageMs.textContent = ' (' + data.trace.triage_ms + ' ms)';
+        shelterOut.textContent = data.selected_shelter.shelter_id + ' · ' + data.selected_shelter.distance_km + ' km';
+        shelterMs.textContent = ' (' + data.trace.shelter_ms + ' ms)';
+        dispatchOut.textContent = data.dispatch.sos_payload ? 'SOS + nearest' : 'nearest';
+        dispatchMs.textContent = ' (' + data.trace.dispatch_ms + ' ms)';
+
+        while (altList.firstChild) altList.removeChild(altList.firstChild);
+        [data.selected_shelter].concat(data.alternative_shelters || []).forEach((s, idx) => {
+          if (!s) return;
+          const li = document.createElement('li');
+          const left = document.createElement('span');
+          left.textContent = (idx === 0 ? '★ ' : '') + s.name + (s.accessible ? ' [A]' : '');
+          const right = document.createElement('span');
+          right.className = 'muted';
+          right.textContent = `${s.distance_km} km · cap ${s.capacity}`;
+          li.appendChild(left);
+          li.appendChild(right);
+          altList.appendChild(li);
+        });
+
+        sqlOut.textContent = data.bigquery_sql;
+        payloadOut.textContent = JSON.stringify({ triage: data.triage, selected_shelter: data.selected_shelter, dispatch: data.dispatch }, null, 2);
+        renderMap(data);
+      }
+
+      async function runEvac() {
+        const text = reportInput.value.trim();
+        if (!text) return;
+        statusText.textContent = I18N[lang].running;
+        try {
+          const res = await fetch('/api/evacuate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ report_text: text, dry_run: true }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+          renderEvacResult(data);
+          statusText.textContent = `${data.trace.total_ms} ms`;
+        } catch (err) {
+          statusText.textContent = 'Error: ' + err.message;
+        }
+      }
+
+      async function runEval() {
+        switchTab('eval');
+        evalSummary.textContent = lang === 'tr' ? '15 senaryo değerlendiriliyor...' : 'Running 15 scenarios...';
+        try {
+          const res = await fetch('/api/eval');
+          const data = await res.json();
+          const passed = data.results.filter((r) => r.priority_ok && r.accessible_ok).length;
+          evalSummary.textContent =
+            `${passed}/${data.total} passed · P1 recall ${(data.p1_recall * 100).toFixed(0)}% · ` +
+            `accessible ${(data.accessibility_compliance_rate * 100).toFixed(0)}% · ` +
+            `avg ${data.avg_latency_ms} ms / p95 ${data.p95_latency_ms} ms`;
+          evalBody.innerHTML = '';
+          data.results.forEach((r) => {
+            const tr = document.createElement('tr');
+            const okAll = r.priority_ok && r.accessible_ok;
+            const cells = [
+              r.id,
+              r.expected_priority.replace('_LIFE_THREAT', '').replace('_VULNERABLE_EVAC', '').replace('_GENERAL_EVAC', ''),
+              r.got_priority.replace('_LIFE_THREAT', '').replace('_VULNERABLE_EVAC', '').replace('_GENERAL_EVAC', ''),
+              r.selected_shelter.replace('SH-IST-', '#'),
+              r.accessible_ok ? 'OK' : 'FAIL',
+              String(r.latency_ms),
+              okAll ? 'PASS' : 'FAIL',
+            ];
+            cells.forEach((val, idx) => {
+              const td = document.createElement('td');
+              td.textContent = val;
+              if (idx === 2) td.className = r.priority_ok ? 'ok' : 'err';
+              if (idx === 4) td.className = r.accessible_ok ? 'ok' : 'err';
+              if (idx === 6) td.className = okAll ? 'ok' : 'err';
+              tr.appendChild(td);
+            });
+            evalBody.appendChild(tr);
+          });
+          evalTable.hidden = false;
+        } catch (err) {
+          evalSummary.textContent = 'Eval error: ' + err.message;
+        }
+      }
+
+      document.querySelectorAll('.preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          reportInput.value = btn.getAttribute('data-text') || '';
+          switchTab('map');
+          runEvac();
+        });
+      });
+      document.querySelectorAll('.lang-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyLang(btn.getAttribute('data-lang')));
+      });
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+      });
+      runBtn.addEventListener('click', runEvac);
+      evalBtn.addEventListener('click', runEval);
+
+      fetch('/health')
+        .then((r) => r.json())
+        .then((h) => { healthInfo = h; updateModeMeta(); })
+        .catch(() => {});
+
+      // Populate map and decision immediately for judges
+      runEvac();
+    }());
+  </script>
+</body>
+</html>

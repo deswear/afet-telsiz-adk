@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+import json
+import threading
+import unittest
+import urllib.error
+import urllib.request
+
+from agent import (
+    build_bigquery_shelter_query,
+    dispatch_evacuation,
+    query_nearest_shelters,
+    run_evacuation_pipeline,
+    triage_emergency_report,
+)
+from eval_benchmark import run_benchmark
+from server import create_http_server
+
+
+class AfetTelsizAdkTests(unittest.TestCase):
+    def test_triage_p1_life_threat(self) -> None:
+        result = triage_emergency_report("Kadikoy 40.9901, 29.0292 enkaz altinda 3 yarali var acil yardim")
+        self.assertEqual(result["priority"], "P1_LIFE_THREAT")
+        self.assertEqual(result["people_count"], 3)
+        self.assertAlmostEqual(result["lat"], 40.9901, places=4)
+        self.assertAlmostEqual(result["lng"], 29.0292, places=4)
+        self.assertFalse(result["coords_estimated"])
+
+    def test_triage_p2_vulnerable_evac(self) -> None:
+        result = triage_emergency_report("Besiktas bolgesinde 2 engelli ve yasli vatandas tahliye bekliyor")
+        self.assertEqual(result["priority"], "P2_VULNERABLE_EVAC")
+        self.assertEqual(result["people_count"], 2)
+        self.assertTrue(result["requires_accessible_shelter"])
+        self.assertEqual(result["district"], "besiktas")
+
+    def test_triage_p3_general_evac(self) -> None:
+        result = triage_emergency_report("Taksim meydaninda toplanma alani bilgisi ve 4 kisi tahliye")
+        self.assertEqual(result["priority"], "P3_GENERAL_EVAC")
+        self.assertEqual(result["people_count"], 4)
+        self.assertFalse(result["requires_accessible_shelter"])
+
+    def test_bigquery_sql_is_parameterized(self) -> None:
+        sql = build_bigquery_shelter_query("demo.evac_dispatch.evac_shelters")
+        self.assertIn("ST_DISTANCE", sql)
+        self.assertIn("ST_GEOGPOINT(@lng, @lat)", sql)
+        self.assertIn("@min_capacity", sql)
+        self.assertIn("@require_accessible", sql)
+        self.assertIn("@limit", sql)
+
+    def test_offline_haversine_shelter_ranking_respects_accessibility(self) -> None:
+        # Coordinates right on Uskudar non-accessible shelter
+        res_all = query_nearest_shelters(41.0260, 29.0155, min_capacity=1, require_accessible=False, limit=2)
+        self.assertEqual(res_all["source"], "offline-fallback")
+        self.assertEqual(res_all["shelters"][0]["shelter_id"], "SH-IST-005")
+
+        res_acc = query_nearest_shelters(41.0260, 29.0155, min_capacity=1, require_accessible=True, limit=2)
+        self.assertTrue(all(s["accessible"] for s in res_acc["shelters"]))
+        self.assertNotEqual(res_acc["shelters"][0]["shelter_id"], "SH-IST-005")
+
+    def test_dispatch_dry_run_for_p1_and_p3(self) -> None:
+        p1 = run_evacuation_pipeline("Kadikoy enkaz altinda 2 yarali var", dry_run=True)
+        self.assertEqual(p1["triage"]["priority"], "P1_LIFE_THREAT")
+        self.assertTrue(p1["dispatch"]["dry_run"])
+        self.assertEqual(p1["dispatch"]["job_payload"]["selectionMode"], "nearest")
+        self.assertIsNotNone(p1["dispatch"]["sos_payload"])
+
+        p3 = run_evacuation_pipeline("Taksim 2 kisi genel tahliye talebi", dry_run=True)
+        self.assertEqual(p3["triage"]["priority"], "P3_GENERAL_EVAC")
+        self.assertEqual(p3["dispatch"]["job_payload"]["selectionMode"], "nearest")
+        self.assertIsNone(p3["dispatch"]["sos_payload"])
+
+        direct = dispatch_evacuation(p3["triage"], p3["selected_shelter"], dry_run=True)
+        self.assertTrue(direct["dry_run"])
+
+    def test_eval_benchmark_hits_p1_recall_and_accessibility_targets(self) -> None:
+        report = run_benchmark()
+        self.assertEqual(report["total"], 15)
+        self.assertEqual(report["p1_recall"], 1.0)
+        self.assertGreaterEqual(report["priority_accuracy"], 0.93)
+        self.assertEqual(report["accessibility_compliance_rate"], 1.0)
+        self.assertGreaterEqual(report["p95_latency_ms"], 0.0)
+
+    def test_http_server_health_evacuate_and_eval_endpoints(self) -> None:
+        srv = create_http_server("127.0.0.1", 0)
+        port = srv.server_address[1]
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                health = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(health["ok"])
+                self.assertEqual(health["service"], "afet-telsiz-adk")
+                self.assertIn("distanceEngine", health)
+                self.assertFalse(health["liveDispatchEnabled"])
+
+            # Fail-closed lock on dry_run=false without operator token -> 403
+            locked_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/evacuate",
+                data=json.dumps({"report_text": "Kadikoy enkaz altinda 2 yarali var", "dry_run": False}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(locked_req, timeout=5)
+            self.assertEqual(ctx.exception.code, 403)
+
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/evacuate",
+                data=json.dumps(
+                    {
+                        "report_text": "Kadikoy enkaz altinda 2 yarali var acil yardim",
+                        "dry_run": True,
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                evac = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(evac["triage"]["priority"], "P1_LIFE_THREAT")
+                self.assertIn("triage_ms", evac["trace"])
+                self.assertIn("ST_DISTANCE", evac["bigquery_sql"])
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/eval", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                eval_data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(eval_data["total"], 15)
+                self.assertEqual(eval_data["p1_recall"], 1.0)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            thread.join(timeout=3)
+
+
+if __name__ == "__main__":
+    unittest.main()

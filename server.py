@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from agent import dispatch_evacuation, query_nearest_shelters, triage_emergency_report
+from eval_benchmark import run_benchmark
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+MAX_BODY_BYTES = 128 * 1024
+LIVE_RATE_WINDOW_SEC = 600
+LIVE_RATE_MAX_REQUESTS = 5
+
+_live_rate_lock = threading.Lock()
+_live_rate_buckets: dict[str, list[float]] = {}
+
+
+def _check_live_rate_limit(client_ip: str) -> tuple[bool, int]:
+    now = time.monotonic()
+    with _live_rate_lock:
+        recent = [t for t in _live_rate_buckets.get(client_ip, []) if now - t < LIVE_RATE_WINDOW_SEC]
+        if len(recent) >= LIVE_RATE_MAX_REQUESTS:
+            retry_after = max(1, int(LIVE_RATE_WINDOW_SEC - (now - recent[0])))
+            _live_rate_buckets[client_ip] = recent
+            return False, retry_after
+        recent.append(now)
+        _live_rate_buckets[client_ip] = recent
+        return True, 0
+
+
+def _mask_bigquery_project(sql: str) -> str:
+    project_id = os.environ.get("BQ_PROJECT_ID", "").strip()
+    if project_id and f"{project_id}." in sql:
+        return sql.replace(f"{project_id}.", "<GCP_PROJECT>.")
+    return sql
+
+
+def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float | None = None, dry_run: bool = True) -> dict[str, Any]:
+    t0 = time.perf_counter()
+    triage = triage_emergency_report(report_text, lat=lat, lng=lng)
+    triage_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+
+    t1 = time.perf_counter()
+    shelter_lookup = query_nearest_shelters(
+        lat=triage["lat"],
+        lng=triage["lng"],
+        min_capacity=triage["people_count"],
+        require_accessible=triage["requires_accessible_shelter"],
+        limit=3,
+    )
+    shelters = shelter_lookup["shelters"]
+    if not shelters:
+        shelter_lookup = query_nearest_shelters(
+            lat=triage["lat"],
+            lng=triage["lng"],
+            min_capacity=1,
+            require_accessible=False,
+            limit=3,
+        )
+        shelters = shelter_lookup["shelters"]
+    shelter_ms = round((time.perf_counter() - t1) * 1000.0, 3)
+
+    selected = shelters[0]
+    t2 = time.perf_counter()
+    dispatch_result = dispatch_evacuation(report=triage, shelter=selected, dry_run=dry_run)
+    dispatch_ms = round((time.perf_counter() - t2) * 1000.0, 3)
+
+    return {
+        "triage": triage,
+        "shelter_source": shelter_lookup["source"],
+        "selected_shelter": selected,
+        "alternative_shelters": shelters[1:],
+        "bigquery_sql": _mask_bigquery_project(shelter_lookup["query"]),
+        "dispatch": dispatch_result,
+        "trace": {
+            "triage_ms": triage_ms,
+            "shelter_ms": shelter_ms,
+            "dispatch_ms": dispatch_ms,
+            "total_ms": round(triage_ms + shelter_ms + dispatch_ms, 3),
+        },
+    }
+
+
+class AfetTelsizHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+    def _send_bytes(self, status: int, content_type: str, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self';",
+        )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        self._send_bytes(status, "application/json; charset=utf-8", json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = self.path.split("?", 1)[0]
+        if path == "/health":
+            bq_configured = bool(os.environ.get("BQ_PROJECT_ID", "").strip())
+            live_token_set = bool(os.environ.get("AFET_LIVE_DISPATCH_TOKEN", "").strip())
+            return self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "service": "afet-telsiz-adk",
+                    "bigqueryConfigured": bq_configured,
+                    "distanceEngine": "bigquery-st-distance" if bq_configured else "offline-haversine-fallback",
+                    "liveDispatchEnabled": live_token_set,
+                },
+            )
+        if path == "/api/eval":
+            return self._send_json(200, run_benchmark())
+        if path in ("/", "/index.html"):
+            index_file = STATIC_DIR / "index.html"
+            if index_file.is_file():
+                return self._send_bytes(200, "text/html; charset=utf-8", index_file.read_bytes())
+        return self._send_json(404, {"error": "Not found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        path = self.path.split("?", 1)[0]
+        if path != "/api/evacuate":
+            return self._send_json(404, {"error": "Not found"})
+
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self._send_json(400, {"error": "Invalid Content-Length"})
+        if length < 0 or length > MAX_BODY_BYTES:
+            return self._send_json(413, {"error": "Payload too large"})
+
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return self._send_json(400, {"error": "Invalid JSON"})
+
+        report_text = str(body.get("report_text") or "").strip()
+        if not report_text:
+            return self._send_json(400, {"error": "report_text is required"})
+
+        lat = body.get("lat")
+        lng = body.get("lng")
+        dry_run = bool(body.get("dry_run", True))
+
+        if not dry_run:
+            expected_token = os.environ.get("AFET_LIVE_DISPATCH_TOKEN", "").strip()
+            provided_token = str(self.headers.get("X-Dispatch-Token") or "").strip()
+            if not expected_token or not hmac.compare_digest(provided_token, expected_token):
+                return self._send_json(
+                    403,
+                    {
+                        "error": "Live dispatch is locked in public demo mode (dry_run=true only without authorized operator token)."
+                    },
+                )
+            forwarded = str(self.headers.get("X-Forwarded-For") or "").split(",", 1)[0].strip()
+            client_ip = forwarded or (self.client_address[0] if self.client_address else "local")
+            allowed, retry_after = _check_live_rate_limit(client_ip)
+            if not allowed:
+                return self._send_json(
+                    429,
+                    {"error": f"Too many live dispatch requests. Retry in {retry_after}s.", "retryAfterSec": retry_after},
+                )
+
+        try:
+            result = _run_traced_pipeline(
+                report_text,
+                lat=float(lat) if lat is not None else None,
+                lng=float(lng) if lng is not None else None,
+                dry_run=dry_run,
+            )
+            return self._send_json(200, result)
+        except Exception as exc:
+            return self._send_json(400, {"error": str(exc)})
+
+
+def create_http_server(host: str = "127.0.0.1", port: int = 8780) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer((host, port), AfetTelsizHandler)
+
+
+if __name__ == "__main__":
+    listen_port = int(os.environ.get("PORT", "8780"))
+    listen_host = os.environ.get("HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
+    srv = create_http_server(listen_host, listen_port)
+    print(f"AfetTelsiz ADK console listening on http://{listen_host}:{listen_port}")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()

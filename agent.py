@@ -1,0 +1,439 @@
+from __future__ import annotations
+
+import math
+import os
+import re
+import urllib.error
+import urllib.request
+import json
+from dataclasses import asdict, dataclass
+from typing import Any
+
+# Synthetic Istanbul assembly points used for offline / local runs when BigQuery is not configured.
+SAMPLE_SHELTERS: list[dict[str, Any]] = [
+    {
+        "shelter_id": "SH-IST-001",
+        "name": "Taksim Gezi Parki Toplanma Alani",
+        "district": "Beyoglu",
+        "lat": 41.0383,
+        "lng": 28.9870,
+        "capacity": 3500,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-002",
+        "name": "Kadikoy Yogurtcu Parki Toplanma Alani",
+        "district": "Kadikoy",
+        "lat": 40.9855,
+        "lng": 29.0372,
+        "capacity": 2800,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-003",
+        "name": "Besiktas Abbasağa Parki Toplanma Alani",
+        "district": "Besiktas",
+        "lat": 41.0468,
+        "lng": 29.0079,
+        "capacity": 1900,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-004",
+        "name": "Macka Demokrasi Parki Toplanma Alani",
+        "district": "Sisli",
+        "lat": 41.0445,
+        "lng": 28.9942,
+        "capacity": 4200,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-005",
+        "name": "Uskudar Meydani Acik Alan",
+        "district": "Uskudar",
+        "lat": 41.0260,
+        "lng": 29.0155,
+        "capacity": 2200,
+        "accessible": False,
+    },
+]
+
+DISTRICT_COORDS: dict[str, tuple[float, float]] = {
+    "taksim": (41.0369, 28.9850),
+    "beyoglu": (41.0369, 28.9850),
+    "beyoğlu": (41.0369, 28.9850),
+    "istiklal": (41.0339, 28.9784),
+    "galata": (41.0256, 28.9741),
+    "kadikoy": (40.9901, 29.0292),
+    "kadıköy": (40.9901, 29.0292),
+    "besiktas": (41.0422, 29.0077),
+    "beşiktaş": (41.0422, 29.0077),
+    "sisli": (41.0602, 28.9877),
+    "şişli": (41.0602, 28.9877),
+    "macka": (41.0445, 28.9942),
+    "maçka": (41.0445, 28.9942),
+    "uskudar": (41.0265, 29.0152),
+    "üsküdar": (41.0265, 29.0152),
+}
+
+P1_KEYWORDS = re.compile(
+    r"\b(enkaz|g[öo][çc]ük|yaral[ıi]|kanama|nefes|mahsur|yang[ıi]n|ambulans|hayati|"
+    r"kaza|kalp|trapped|collapsed|bleeding|unconscious|injured|fire|life[- ]?threat|critical)\b",
+    re.IGNORECASE,
+)
+P2_KEYWORDS = re.compile(
+    r"\b(engelli|ya[şs]l[ıi]|tekerlekli|hamile|bebek|[çc]ocuk|kronik|hasta|"
+    r"elderly|disabled|wheelchair|pregnant|infant|child|vulnerable|mobility)\b",
+    re.IGNORECASE,
+)
+COORD_PAIR_RE = re.compile(r"\b(-?\d{1,2}\.\d{3,8})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,8})\b")
+PEOPLE_COUNT_RE = re.compile(
+    r"\b(\d{1,3})\s*(?:ki[şs]i(?:lik)?|vatanda[şs]|yaral[ıi]|aile|engelli|ya[şs]l[ıi]|hamile|bebek|[çc]ocuk|hasta|people|persons|adults|children)\b",
+    re.IGNORECASE,
+)
+
+DEFAULT_STATION_COORDS = (41.0369, 28.9850)
+
+
+@dataclass(frozen=True)
+class TriageResult:
+    priority: str
+    people_count: int
+    requires_accessible_shelter: bool
+    district: str
+    lat: float
+    lng: float
+    coords_estimated: bool
+    raw_report: str
+    summary: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6371.0
+    p1 = math.radians(lat1)
+    p2 = math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return round(r * c, 3)
+
+
+def _extract_location(report_text: str, lat: float | None = None, lng: float | None = None) -> tuple[float, float, str, bool]:
+    if lat is not None and lng is not None:
+        return round(float(lat), 6), round(float(lng), 6), _detect_district(report_text), False
+
+    match = COORD_PAIR_RE.search(report_text)
+    if match:
+        parsed_lat = float(match.group(1))
+        parsed_lng = float(match.group(2))
+        if -90.0 <= parsed_lat <= 90.0 and -180.0 <= parsed_lng <= 180.0:
+            return round(parsed_lat, 6), round(parsed_lng, 6), _detect_district(report_text), False
+
+    district = _detect_district(report_text)
+    if district and district in DISTRICT_COORDS:
+        d_lat, d_lng = DISTRICT_COORDS[district]
+        return d_lat, d_lng, district, True
+
+    return DEFAULT_STATION_COORDS[0], DEFAULT_STATION_COORDS[1], "taksim", True
+
+
+def _detect_district(text: str) -> str:
+    lowered = text.lower()
+    for name in DISTRICT_COORDS:
+        if name in lowered:
+            return name
+    return ""
+
+
+def triage_emergency_report(report_text: str, lat: float | None = None, lng: float | None = None) -> dict[str, Any]:
+    """Classify an evacuation/emergency report into P1, P2, or P3 priority."""
+    cleaned = str(report_text or "").strip()
+    if not cleaned:
+        raise ValueError("report_text must not be empty")
+
+    count_match = PEOPLE_COUNT_RE.search(cleaned)
+    people_count = max(1, int(count_match.group(1))) if count_match else 1
+
+    is_p1 = bool(P1_KEYWORDS.search(cleaned))
+    is_p2 = bool(P2_KEYWORDS.search(cleaned))
+
+    if is_p1:
+        priority = "P1_LIFE_THREAT"
+        summary = "Immediate life-safety hazard detected; trigger nearest dispatch and SOS alert."
+    elif is_p2:
+        priority = "P2_VULNERABLE_EVAC"
+        summary = "Vulnerable passenger group detected; prefer accessible shelter and nearest vehicle."
+    else:
+        priority = "P3_GENERAL_EVAC"
+        summary = "Standard evacuation request; route to nearest shelter with sufficient capacity."
+
+    resolved_lat, resolved_lng, district, estimated = _extract_location(cleaned, lat=lat, lng=lng)
+    result = TriageResult(
+        priority=priority,
+        people_count=people_count,
+        requires_accessible_shelter=is_p2,
+        district=district or "unknown",
+        lat=resolved_lat,
+        lng=resolved_lng,
+        coords_estimated=estimated,
+        raw_report=cleaned[:500],
+        summary=summary,
+    )
+    return result.to_dict()
+
+
+def build_bigquery_shelter_query(dataset_fqn: str = "evac_dispatch.evac_shelters") -> str:
+    """Build a parameterized BigQuery GIS query using ST_DISTANCE and ST_GEOGPOINT."""
+    return (
+        "SELECT\n"
+        "  shelter_id,\n"
+        "  name,\n"
+        "  district,\n"
+        "  ST_Y(location) AS lat,\n"
+        "  ST_X(location) AS lng,\n"
+        "  capacity,\n"
+        "  accessible,\n"
+        "  ROUND(ST_DISTANCE(ST_GEOGPOINT(ST_X(location), ST_Y(location)), ST_GEOGPOINT(@lng, @lat)) / 1000.0, 3) AS distance_km\n"
+        f"FROM `{dataset_fqn}`\n"
+        "WHERE capacity >= @min_capacity\n"
+        "  AND (@require_accessible = FALSE OR accessible = TRUE)\n"
+        "ORDER BY distance_km ASC\n"
+        "LIMIT @limit"
+    )
+
+
+def query_nearest_shelters(
+    lat: float,
+    lng: float,
+    min_capacity: int = 1,
+    require_accessible: bool = False,
+    limit: int = 3,
+    bq_client: Any = None,
+    dataset_fqn: str | None = None,
+) -> dict[str, Any]:
+    """Find nearest assembly shelters via BigQuery (when configured) or offline Haversine fallback."""
+    project_id = os.environ.get("BQ_PROJECT_ID", "").strip()
+    fqn = dataset_fqn or (f"{project_id}.evac_dispatch.evac_shelters" if project_id else "evac_dispatch.evac_shelters")
+    sql = build_bigquery_shelter_query(fqn)
+
+    if bq_client is not None and project_id:
+        try:
+            from google.cloud import bigquery  # type: ignore
+
+            job_config = bigquery.QueryJobConfig(
+                query_parameters=[
+                    bigquery.ScalarQueryParameter("lat", "FLOAT64", float(lat)),
+                    bigquery.ScalarQueryParameter("lng", "FLOAT64", float(lng)),
+                    bigquery.ScalarQueryParameter("min_capacity", "INT64", int(min_capacity)),
+                    bigquery.ScalarQueryParameter("require_accessible", "BOOL", bool(require_accessible)),
+                    bigquery.ScalarQueryParameter("limit", "INT64", int(limit)),
+                ]
+            )
+            rows = [dict(row) for row in bq_client.query(sql, job_config=job_config).result()]
+            return {
+                "source": "bigquery",
+                "query": sql,
+                "shelters": rows,
+            }
+        except Exception as exc:
+            return {
+                "source": "offline-fallback",
+                "fallback_reason": str(exc),
+                "query": sql,
+                "shelters": _rank_offline_shelters(lat, lng, min_capacity, require_accessible, limit),
+            }
+
+    return {
+        "source": "offline-fallback",
+        "query": sql,
+        "shelters": _rank_offline_shelters(lat, lng, min_capacity, require_accessible, limit),
+    }
+
+
+def _rank_offline_shelters(
+    lat: float,
+    lng: float,
+    min_capacity: int,
+    require_accessible: bool,
+    limit: int,
+) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+    for item in SAMPLE_SHELTERS:
+        if item["capacity"] < int(min_capacity):
+            continue
+        if require_accessible and not item["accessible"]:
+            continue
+        enriched = dict(item)
+        enriched["distance_km"] = haversine_km(float(lat), float(lng), item["lat"], item["lng"])
+        candidates.append(enriched)
+
+    candidates.sort(key=lambda s: (s["distance_km"], -s["capacity"]))
+    return candidates[: max(1, int(limit))]
+
+
+def _post_json(url: str, payload: dict[str, Any], timeout_s: float = 5.0) -> dict[str, Any]:
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def dispatch_evacuation(
+    report: dict[str, Any],
+    shelter: dict[str, Any],
+    dispatch_base_url: str | None = None,
+    dry_run: bool = True,
+    driver_id: str = "drv-1",
+) -> dict[str, Any]:
+    """Prepare or execute TaksiTelsiz /api/jobs (nearest) and /api/sos (for P1) calls."""
+    priority = report["priority"]
+    job_payload = {
+        "customerText": f"[{priority}] {report['raw_report']} | Hedef: {shelter['name']} ({report['lat']}, {report['lng']})",
+        "customerPhone": "",
+        "source": "afet-telsiz-adk",
+        "selectionMode": "nearest",
+    }
+
+    sos_payload = None
+    if priority == "P1_LIFE_THREAT":
+        sos_payload = {
+            "driverId": driver_id,
+            "lat": report["lat"],
+            "lng": report["lng"],
+            "note": f"P1 AFET SOS: {report['raw_report'][:180]} -> {shelter['name']}",
+            "silent": False,
+        }
+
+    base_url = (dispatch_base_url or os.environ.get("TAKSI_TELSIZ_URL", "")).rstrip("/")
+    result: dict[str, Any] = {
+        "dry_run": bool(dry_run or not base_url),
+        "target_url": base_url or "dry-run://local",
+        "job_payload": job_payload,
+        "sos_payload": sos_payload,
+        "job_response": None,
+        "sos_response": None,
+    }
+
+    if not dry_run and base_url:
+        try:
+            job_resp = _post_json(f"{base_url}/api/jobs", job_payload)
+            result["job_response"] = job_resp
+            offered_id = (job_resp.get("job") or {}).get("offeredDriverId")
+            if sos_payload is not None:
+                if offered_id:
+                    sos_payload["driverId"] = offered_id
+                result["sos_response"] = _post_json(f"{base_url}/api/sos", sos_payload)
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            result["error"] = str(exc)
+
+    return result
+
+
+def run_evacuation_pipeline(
+    report_text: str,
+    lat: float | None = None,
+    lng: float | None = None,
+    dry_run: bool = True,
+    dispatch_base_url: str | None = None,
+    bq_client: Any = None,
+) -> dict[str, Any]:
+    """Run the full 3-stage evacuation pipeline: triage -> shelter lookup -> dispatch."""
+    triage = triage_emergency_report(report_text, lat=lat, lng=lng)
+    shelter_lookup = query_nearest_shelters(
+        lat=triage["lat"],
+        lng=triage["lng"],
+        min_capacity=triage["people_count"],
+        require_accessible=triage["requires_accessible_shelter"],
+        limit=3,
+        bq_client=bq_client,
+    )
+    shelters = shelter_lookup["shelters"]
+    if not shelters:
+        # Relax accessibility filter if no accessible shelter matches capacity
+        shelter_lookup = query_nearest_shelters(
+            lat=triage["lat"],
+            lng=triage["lng"],
+            min_capacity=1,
+            require_accessible=False,
+            limit=3,
+            bq_client=bq_client,
+        )
+        shelters = shelter_lookup["shelters"]
+
+    selected_shelter = shelters[0]
+    dispatch_result = dispatch_evacuation(
+        report=triage,
+        shelter=selected_shelter,
+        dispatch_base_url=dispatch_base_url,
+        dry_run=dry_run,
+    )
+
+    return {
+        "triage": triage,
+        "shelter_source": shelter_lookup["source"],
+        "selected_shelter": selected_shelter,
+        "alternative_shelters": shelters[1:],
+        "bigquery_sql": shelter_lookup["query"],
+        "dispatch": dispatch_result,
+    }
+
+
+def build_adk_agent(model: str = "gemini-2.5-flash") -> Any:
+    """Create the Google ADK SequentialAgent pipeline when google-adk is installed."""
+    from google.adk.agents import LlmAgent, SequentialAgent  # type: ignore
+
+    triage_agent = LlmAgent(
+        name="evac_triage_agent",
+        model=model,
+        instruction=(
+            "Classify incoming emergency or evacuation reports into P1_LIFE_THREAT, "
+            "P2_VULNERABLE_EVAC, or P3_GENERAL_EVAC using triage_emergency_report."
+        ),
+        tools=[triage_emergency_report],
+    )
+
+    shelter_agent = LlmAgent(
+        name="evac_shelter_agent",
+        model=model,
+        instruction=(
+            "Query the nearest safe assembly shelter with sufficient capacity using "
+            "query_nearest_shelters (BigQuery GEOGRAPHY ST_DISTANCE)."
+        ),
+        tools=[query_nearest_shelters],
+    )
+
+    dispatch_agent = LlmAgent(
+        name="evac_dispatch_agent",
+        model=model,
+        instruction=(
+            "Create a nearest-vehicle dispatch job and trigger an SOS alert for P1 reports "
+            "via dispatch_evacuation."
+        ),
+        tools=[dispatch_evacuation],
+    )
+
+    return SequentialAgent(
+        name="afet_telsiz_evac_pipeline",
+        sub_agents=[triage_agent, shelter_agent, dispatch_agent],
+    )
+
+
+# Expose `root_agent` only when google-adk is available in the runtime.
+try:
+    root_agent = build_adk_agent(os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"))
+except ImportError:
+    root_agent = None
+
+
+if __name__ == "__main__":
+    sample = "Kadikoy Iskele onunde deprem sonrasi 3 kisilik yarali aile var, acil tahliye lazim"
+    print(json.dumps(run_evacuation_pipeline(sample, dry_run=True), ensure_ascii=False, indent=2))
