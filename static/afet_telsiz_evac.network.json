@@ -13,6 +13,16 @@
     "model_name": "alibaba/qwen3.8-flash"
   },
   "max_steps": 12,
+  "link_slots": {
+    "taksi_fleet": {
+      "label": "TaksiTelsiz Partner Fleet",
+      "description": "Read-only partner network exposing live simulated Istanbul evacuation vehicle availability."
+    }
+  },
+  "link_labels": {
+    "taksi_fleet": "TaksiTelsiz Partner Fleet",
+    "https://taksi-telsiz-382722681382.europe-west1.run.app/taksi_fleet": "TaksiTelsiz Partner Fleet"
+  },
   "cruse": {
     "version": 1
   },
