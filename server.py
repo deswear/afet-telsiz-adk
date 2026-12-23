@@ -146,7 +146,8 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
         self.send_header(
             "Content-Security-Policy",
             "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
-            "worker-src 'self' blob:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; img-src 'self' data:;",
+            "worker-src 'self' blob:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; "
+            "frame-src 'self' https://taksi-telsiz-382722681382.europe-west1.run.app; img-src 'self' data:;",
         )
         self.end_headers()
         self.wfile.write(body)
