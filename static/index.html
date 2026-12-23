@@ -204,14 +204,90 @@
 
     pre {
       margin: 0 0 16px;
-      padding: 12px;
+      padding: 12px 14px;
       background: #111827;
       color: #e5e7eb;
       font-family: var(--mono);
-      font-size: 0.75rem;
-      overflow-x: auto;
+      font-size: 0.74rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      line-height: 1.45;
       border-radius: 4px;
-      max-height: 230px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .receipt-banner {
+      margin: 14px 0 0;
+      padding: 10px 0 10px 12px;
+      border-left: 3px solid var(--ok);
+      font-family: var(--mono);
+      font-size: 0.79rem;
+      color: #14532d;
+      background: transparent;
+    }
+
+    dialog.assistant-review {
+      border: 0;
+      border-top: 3px solid #111827;
+      border-radius: 4px;
+      padding: 26px 28px 24px;
+      background: #ffffff;
+      color: #111827;
+      box-shadow: 0 22px 54px rgba(15, 23, 42, 0.22);
+      max-width: 560px;
+      width: 90%;
+    }
+    dialog.assistant-review::backdrop {
+      background: rgba(15, 23, 42, 0.35);
+    }
+    dialog.assistant-review h2 {
+      border: 0;
+      padding: 0;
+      margin: 0 0 8px;
+      font-size: 1.15rem;
+      letter-spacing: -0.015em;
+    }
+    dialog.assistant-review > p {
+      margin: 0 0 16px;
+      color: #4b5563;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+    dialog.assistant-review dl {
+      margin: 0 0 16px;
+      padding: 4px 0;
+      border-top: 1px solid #e5e7eb;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    dialog.assistant-review dt {
+      padding: 6px 0;
+      font-size: 0.82rem;
+      color: #6b7280;
+      font-weight: 600;
+    }
+    dialog.assistant-review dd {
+      padding: 6px 0;
+      font-size: 0.86rem;
+      font-family: var(--mono);
+      color: #111827;
+    }
+    dialog.assistant-review button {
+      background: #111827;
+      color: #ffffff;
+      border: 1px solid #111827;
+      border-radius: 4px;
+      padding: 9px 16px;
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    dialog.assistant-review button.assistant-decline {
+      background: transparent;
+      color: #111827;
+      border: 1px solid #cbd5e1;
     }
 
     .subhead { margin: 14px 0 8px; font-size: 0.84rem; font-weight: 600; color: var(--muted); }
@@ -302,6 +378,7 @@
         <h3 class="subhead" data-i18n="secAlternatives">Ranked Assembly Shelters</h3>
         <ul id="altList" class="alt-list"></ul>
       </div>
+      <p id="receiptBanner" class="receipt-banner" hidden></p>
     </section>
 
     <section>

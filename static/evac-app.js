@@ -227,6 +227,15 @@ class EvacPageController {
     if (statusText) {
       statusText.textContent = `Confirmed ${receipt.receiptId} → ${receipt.shelter_id} (dry-run)`;
     }
+    const receiptBanner = this._el("receiptBanner");
+    if (receiptBanner) {
+      receiptBanner.hidden = false;
+      const ts = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
+      receiptBanner.textContent =
+        this.lang === "tr"
+          ? `Onaylı makbuz ${receipt.receiptId} · ${receipt.shelter_name} (${receipt.shelter_id}) · ${receipt.passenger_count} kişi · dry-run · ${ts}`
+          : `Confirmed receipt ${receipt.receiptId} · ${receipt.shelter_name} (${receipt.shelter_id}) · ${receipt.passenger_count} pax · dry-run · ${ts}`;
+    }
     return receipt;
   }
 
@@ -282,6 +291,33 @@ class EvacPageController {
     return el;
   }
 
+  _haloText(x, y, text, opts = {}) {
+    const attrs = {
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      fill: opts.fill || "#111827",
+      "font-size": opts.size || 9,
+      "font-weight": opts.weight || 600,
+      "font-family": opts.family || "ui-monospace, SFMono-Regular, Menlo, monospace",
+      "text-anchor": opts.anchor || "start",
+      style: "paint-order: stroke; stroke: #ffffff; stroke-width: 3.5px; stroke-linejoin: round;",
+    };
+    if (opts.letterSpacing) attrs["letter-spacing"] = opts.letterSpacing;
+    if (opts.transform) attrs.transform = opts.transform;
+    const el = this._svgEl("text", attrs);
+    el.textContent = text;
+    return el;
+  }
+
+  _polyPath(coords, project) {
+    return coords
+      .map((pt, i) => {
+        const p = project(pt[0], pt[1]);
+        return `${i === 0 ? "M" : "L"}${p.x} ${p.y}`;
+      })
+      .join(" ") + " Z";
+  }
+
   renderMap(data) {
     const evacMap = this._el("evacMap");
     const distanceMethodLine = this._el("distanceMethodLine");
@@ -298,8 +334,8 @@ class EvacPageController {
     let maxLat = Math.max(...pts.map((p) => p.lat));
     let minLng = Math.min(...pts.map((p) => p.lng));
     let maxLng = Math.max(...pts.map((p) => p.lng));
-    const padLat = Math.max(0.012, (maxLat - minLat) * 0.25);
-    const padLng = Math.max(0.018, (maxLng - minLng) * 0.25);
+    const padLat = Math.max(0.015, (maxLat - minLat) * 0.30);
+    const padLng = Math.max(0.022, (maxLng - minLng) * 0.32);
     minLat -= padLat;
     maxLat += padLat;
     minLng -= padLng;
@@ -308,45 +344,191 @@ class EvacPageController {
     const W = 360;
     const H = 220;
     const project = (lat, lng) => ({
-      x: Math.round((28 + ((lng - minLng) / Math.max(0.001, maxLng - minLng)) * (W - 56)) * 10) / 10,
-      y: Math.round((H - 24 - ((lat - minLat) / Math.max(0.001, maxLat - minLat)) * (H - 48)) * 10) / 10,
+      x: Math.round((32 + ((lng - minLng) / Math.max(0.001, maxLng - minLng)) * (W - 64)) * 10) / 10,
+      y: Math.round((H - 28 - ((lat - minLat) / Math.max(0.001, maxLat - minLat)) * (H - 56)) * 10) / 10,
     });
 
+    // Clip path keeping coastline polygons & grid inside viewport
+    const defs = this._svgEl("defs", {});
+    const clip = this._svgEl("clipPath", { id: "mapClip" });
+    clip.appendChild(this._svgEl("rect", { x: 0, y: 0, width: W, height: H }));
+    defs.appendChild(clip);
+    evacMap.appendChild(defs);
+
+    const baseLayer = this._svgEl("g", { "clip-path": "url(#mapClip)" });
+    // Water backdrop (Bosphorus / Golden Horn / Marmara)
+    baseLayer.appendChild(this._svgEl("rect", { x: 0, y: 0, width: W, height: H, fill: "#eef4f9" }));
+
+    // Simplified accurate Istanbul European & Anatolian side coastlines
+    const EUROPEAN_SHORE = [
+      [41.12, 28.90], [41.12, 29.065], [41.095, 29.055], [41.077, 29.043],
+      [41.068, 29.042], [41.057, 29.035], [41.047, 29.026], [41.041, 29.007],
+      [41.033, 28.995], [41.024, 28.983], [41.021, 28.972], [41.028, 28.958],
+      [41.039, 28.940], [41.035, 28.90],
+    ];
+    const ANATOLIAN_SHORE = [
+      [41.12, 29.082], [41.12, 29.18], [40.94, 29.18], [40.960, 29.060],
+      [40.972, 29.036], [40.980, 29.022], [40.991, 29.021], [40.999, 29.019],
+      [41.010, 29.011], [41.021, 29.010], [41.027, 29.014], [41.035, 29.029],
+      [41.046, 29.040], [41.059, 29.049], [41.073, 29.054], [41.094, 29.066],
+    ];
+    const HISTORIC_PENINSULA = [
+      [41.023, 28.90], [41.023, 28.955], [41.016, 28.973], [41.013, 28.985],
+      [41.003, 28.980], [40.995, 28.950], [40.985, 28.90],
+    ];
+
+    [EUROPEAN_SHORE, ANATOLIAN_SHORE, HISTORIC_PENINSULA].forEach((poly) => {
+      baseLayer.appendChild(this._svgEl("path", {
+        d: this._polyPath(poly, project),
+        fill: "#ffffff",
+        stroke: "#cbd5e1",
+        "stroke-width": 1.1,
+        "stroke-linejoin": "round",
+      }));
+    });
+
+    // Light coordinate grid
     for (let i = 1; i <= 3; i += 1) {
-      evacMap.appendChild(this._svgEl("line", { x1: (W / 4) * i, y1: 0, x2: (W / 4) * i, y2: H, stroke: "#eef0f3", "stroke-width": 1 }));
-      evacMap.appendChild(this._svgEl("line", { x1: 0, y1: (H / 4) * i, x2: W, y2: (H / 4) * i, stroke: "#eef0f3", "stroke-width": 1 }));
+      baseLayer.appendChild(this._svgEl("line", { x1: (W / 4) * i, y1: 0, x2: (W / 4) * i, y2: H, stroke: "#e2e8f0", "stroke-width": 0.6, opacity: 0.55 }));
+      baseLayer.appendChild(this._svgEl("line", { x1: 0, y1: (H / 4) * i, x2: W, y2: (H / 4) * i, stroke: "#e2e8f0", "stroke-width": 0.6, opacity: 0.55 }));
     }
+
+    // Subtle district & waterway captions (only when cleanly inside viewport)
+    const landmarks = [
+      { lat: 41.0369, lng: 28.9850, en: "Taksim", tr: "Taksim", water: false },
+      { lat: 41.0445, lng: 29.0040, en: "Beşiktaş", tr: "Beşiktaş", water: false },
+      { lat: 41.0235, lng: 29.0260, en: "Üsküdar", tr: "Üsküdar", water: false },
+      { lat: 40.9920, lng: 29.0370, en: "Kadıköy", tr: "Kadıköy", water: false },
+      { lat: 41.0345, lng: 29.0145, en: "BOSPHORUS", tr: "BOĞAZ", water: true },
+    ];
+    landmarks.forEach((lm) => {
+      const lp = project(lm.lat, lm.lng);
+      if (lp.x >= 26 && lp.x <= W - 26 && lp.y >= 20 && lp.y <= H - 20) {
+        const el = this._svgEl("text", {
+          x: lp.x,
+          y: lp.y,
+          fill: lm.water ? "#64748b" : "#94a3b8",
+          "font-size": lm.water ? 7.2 : 8,
+          "font-weight": lm.water ? 600 : 500,
+          "font-family": "system-ui, -apple-system, sans-serif",
+          "text-anchor": "middle",
+          "letter-spacing": lm.water ? "0.14em" : "0.02em",
+          opacity: lm.water ? 0.72 : 0.85,
+        });
+        el.textContent = this.lang === "tr" ? lm.tr : lm.en;
+        baseLayer.appendChild(el);
+      }
+    });
+    evacMap.appendChild(baseLayer);
 
     const inc = project(triage.lat, triage.lng);
     const incColor = triage.priority === "P1_LIFE_THREAT" ? "#b91c1c" : triage.priority === "P2_VULNERABLE_EVAC" ? "#b45309" : "#111827";
+    const occupied = [{ x: inc.x, y: inc.y }];
 
+    const clampY = (y) => Math.max(15, Math.min(H - 12, y));
+    const clampX = (x, anchor) => {
+      if (anchor === "end") return Math.max(54, Math.min(W - 8, x));
+      if (anchor === "middle") return Math.max(36, Math.min(W - 36, x));
+      return Math.max(8, Math.min(W - 58, x));
+    };
+
+    const routesLayer = this._svgEl("g", {});
+    const labelsLayer = this._svgEl("g", {});
+
+    // Alternative shelters (lines + markers + collision-aware labels)
     alternatives.forEach((s) => {
       const sp = project(s.lat, s.lng);
-      evacMap.appendChild(this._svgEl("line", { x1: inc.x, y1: inc.y, x2: sp.x, y2: sp.y, stroke: "#cbd5e1", "stroke-width": 1, "stroke-dasharray": "3 3" }));
-      evacMap.appendChild(this._svgEl("circle", { cx: sp.x, cy: sp.y, r: 4.5, fill: "#6b7280" }));
-      const lbl = this._svgEl("text", { x: sp.x + 7, y: sp.y + 3, fill: "#5b6472", "font-size": 8.5, "font-family": "ui-monospace, monospace" });
-      lbl.textContent = s.shelter_id.replace("SH-IST-", "#") + " " + s.distance_km + "km" + (s.accessible ? " [A]" : "");
-      evacMap.appendChild(lbl);
+      routesLayer.appendChild(this._svgEl("line", { x1: inc.x, y1: inc.y, x2: sp.x, y2: sp.y, stroke: "#94a3b8", "stroke-width": 1, "stroke-dasharray": "3 3" }));
+      routesLayer.appendChild(this._svgEl("circle", { cx: sp.x, cy: sp.y, r: 4.2, fill: "#64748b", stroke: "#ffffff", "stroke-width": 1.2 }));
+
+      const anchor = sp.x > W - 92 ? "end" : "start";
+      let lx = clampX(anchor === "end" ? sp.x - 8 : sp.x + 8, anchor);
+      let ly = clampY(sp.y + 3);
+      for (const o of occupied) {
+        if (Math.abs(o.x - lx) < 56 && Math.abs(o.y - ly) < 14) {
+          ly = clampY(sp.y < H / 2 ? sp.y + 15 : sp.y - 9);
+        }
+      }
+      occupied.push({ x: lx, y: ly });
+      const shortTxt = s.shelter_id.replace("SH-IST-", "#") + " " + s.distance_km + "km" + (s.accessible ? " [A]" : "");
+      labelsLayer.appendChild(this._haloText(lx, ly, shortTxt, { fill: "#475569", size: 8.2, weight: 500, anchor }));
     });
 
+    // Selected route + collision-free incident/shelter labels
     if (selected) {
       const sel = project(selected.lat, selected.lng);
-      evacMap.appendChild(this._svgEl("line", { x1: inc.x, y1: inc.y, x2: sel.x, y2: sel.y, stroke: "#15803d", "stroke-width": 2.2 }));
-      evacMap.appendChild(this._svgEl("circle", { cx: sel.x, cy: sel.y, r: 9.5, fill: "rgba(21,128,61,0.14)", stroke: "#15803d", "stroke-width": 1.5 }));
-      evacMap.appendChild(this._svgEl("circle", { cx: sel.x, cy: sel.y, r: 5, fill: "#15803d" }));
-      const distTxt = this._svgEl("text", { x: (inc.x + sel.x) / 2, y: (inc.y + sel.y) / 2 - 5, fill: "#15803d", "font-size": 9.5, "font-weight": 700, "text-anchor": "middle", "font-family": "ui-monospace, monospace" });
-      distTxt.textContent = selected.distance_km + " km";
-      evacMap.appendChild(distTxt);
-      const sLbl = this._svgEl("text", { x: sel.x + 11, y: sel.y + 3, fill: "#111827", "font-size": 9, "font-weight": 700, "font-family": "ui-monospace, monospace" });
-      sLbl.textContent = selected.shelter_id.replace("SH-IST-", "#") + (selected.accessible ? " [A]" : "");
-      evacMap.appendChild(sLbl);
+      const dPx = Math.hypot(sel.x - inc.x, sel.y - inc.y);
+      routesLayer.appendChild(this._svgEl("line", { x1: inc.x, y1: inc.y, x2: sel.x, y2: sel.y, stroke: "#15803d", "stroke-width": 2.4 }));
+      routesLayer.appendChild(this._svgEl("circle", { cx: sel.x, cy: sel.y, r: 9.5, fill: "rgba(21,128,61,0.16)", stroke: "#15803d", "stroke-width": 1.5 }));
+      routesLayer.appendChild(this._svgEl("circle", { cx: sel.x, cy: sel.y, r: 4.8, fill: "#15803d", stroke: "#ffffff", "stroke-width": 1.2 }));
+
+      const selText = selected.shelter_id.replace("SH-IST-", "#") + (selected.accessible ? " [A]" : "");
+      const incText = triage.priority.split("_")[0] + " (" + triage.people_count + ")";
+      const distText = selected.distance_km + " km";
+
+      if (dPx < 40) {
+        // Adjacent pins (e.g., Uskudar -> SH-IST-005 at 0.061 km): fan labels cleanly into 3 quadrants
+        const incAnchor = inc.x < 78 ? "start" : "end";
+        const incX = clampX(incAnchor === "end" ? inc.x - 13 : inc.x + 13, incAnchor);
+        const incY = clampY(inc.y - 6);
+        const selAnchor = sel.x > W - 78 ? "end" : "start";
+        const selX = clampX(selAnchor === "end" ? sel.x - 13 : sel.x + 13, selAnchor);
+        const selY = clampY(sel.y + 14);
+        const midX = clampX((inc.x + sel.x) / 2, "middle");
+        const midY = clampY(Math.min(inc.y, sel.y) - 18);
+
+        labelsLayer.appendChild(this._haloText(midX, midY, distText, { fill: "#15803d", size: 9.2, weight: 700, anchor: "middle" }));
+        labelsLayer.appendChild(this._haloText(selX, selY, selText, { fill: "#111827", size: 8.8, weight: 700, anchor: selAnchor }));
+        labelsLayer.appendChild(this._haloText(incX, incY, incText, { fill: incColor, size: 8.8, weight: 700, anchor: incAnchor }));
+      } else {
+        // Separated pins: edge-safe anchors + perpendicular midpoint distance label
+        const midX = (inc.x + sel.x) / 2;
+        const midY = (inc.y + sel.y) / 2;
+        const nx = -(sel.y - inc.y) / dPx;
+        const ny = (sel.x - inc.x) / dPx;
+        const offSign = ny > 0 ? -1 : 1;
+        const dLx = clampX(midX + nx * offSign * 11, "middle");
+        const dLy = clampY(midY + ny * offSign * 11);
+
+        const selAnchor = sel.x > W - 82 ? "end" : "start";
+        const selX = clampX(selAnchor === "end" ? sel.x - 12 : sel.x + 12, selAnchor);
+        const selY = clampY(sel.y + 3);
+        const incAnchor = inc.x > W - 82 ? "end" : "start";
+        const incX = clampX(incAnchor === "end" ? inc.x - 12 : inc.x + 12, incAnchor);
+        const incY = clampY(inc.y + 3);
+
+        labelsLayer.appendChild(this._haloText(dLx, dLy, distText, { fill: "#15803d", size: 9.2, weight: 700, anchor: "middle" }));
+        labelsLayer.appendChild(this._haloText(selX, selY, selText, { fill: "#111827", size: 8.8, weight: 700, anchor: selAnchor }));
+        labelsLayer.appendChild(this._haloText(incX, incY, incText, { fill: incColor, size: 8.8, weight: 700, anchor: incAnchor }));
+      }
     }
 
-    evacMap.appendChild(this._svgEl("circle", { cx: inc.x, cy: inc.y, r: 10, fill: "rgba(185,28,28,0.12)", stroke: incColor, "stroke-width": 1.5 }));
-    evacMap.appendChild(this._svgEl("circle", { cx: inc.x, cy: inc.y, r: 4.5, fill: incColor }));
-    const incLbl = this._svgEl("text", { x: inc.x + 12, y: inc.y + 3, fill: incColor, "font-size": 9, "font-weight": 700, "font-family": "ui-monospace, monospace" });
-    incLbl.textContent = triage.priority.split("_")[0] + " (" + triage.people_count + ")";
-    evacMap.appendChild(incLbl);
+    // Incident marker drawn on top of routes
+    routesLayer.appendChild(this._svgEl("circle", { cx: inc.x, cy: inc.y, r: 10, fill: "rgba(185,28,28,0.14)", stroke: incColor, "stroke-width": 1.6 }));
+    routesLayer.appendChild(this._svgEl("circle", { cx: inc.x, cy: inc.y, r: 4.5, fill: incColor, stroke: "#ffffff", "stroke-width": 1.2 }));
+
+    // Accurate 1 km metric scale bar (bottom-left)
+    const midLat = (minLat + maxLat) / 2;
+    const kmPerDegLng = 111.32 * Math.cos((midLat * Math.PI) / 180);
+    const p0 = project(midLat, minLng);
+    const p1 = project(midLat, minLng + 1 / Math.max(1, kmPerDegLng));
+    const px1km = Math.max(18, Math.min(84, Math.abs(p1.x - p0.x)));
+    const sx = 12;
+    const sy = H - 10;
+    const hud = this._svgEl("g", {});
+    hud.appendChild(this._svgEl("line", { x1: sx, y1: sy, x2: sx + px1km, y2: sy, stroke: "#475569", "stroke-width": 1.5 }));
+    hud.appendChild(this._svgEl("line", { x1: sx, y1: sy - 3, x2: sx, y2: sy + 2, stroke: "#475569", "stroke-width": 1.5 }));
+    hud.appendChild(this._svgEl("line", { x1: sx + px1km, y1: sy - 3, x2: sx + px1km, y2: sy + 2, stroke: "#475569", "stroke-width": 1.5 }));
+    hud.appendChild(this._haloText(sx + px1km + 5, sy + 2.5, "1 km", { fill: "#475569", size: 7.5, weight: 600, anchor: "start" }));
+
+    // Minimal N ↑ compass (top-right)
+    hud.appendChild(this._haloText(W - 14, 15, "N", { fill: "#475569", size: 8, weight: 700, anchor: "middle" }));
+    hud.appendChild(this._svgEl("line", { x1: W - 14, y1: 18, x2: W - 14, y2: 29, stroke: "#475569", "stroke-width": 1.3 }));
+    hud.appendChild(this._svgEl("path", { d: `M${W - 17} 21 L${W - 14} 17 L${W - 11} 21`, fill: "none", stroke: "#475569", "stroke-width": 1.3 }));
+
+    evacMap.appendChild(routesLayer);
+    evacMap.appendChild(labelsLayer);
+    evacMap.appendChild(hud);
 
     if (distanceMethodLine) {
       const methodText = data.shelter_source === "bigquery" ? "BigQuery ST_DISTANCE" : "Offline Haversine fallback";
