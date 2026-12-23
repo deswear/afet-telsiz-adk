@@ -35,6 +35,65 @@ CORS_SUFFIXES = {".json", ".hocon", ".js", ".mjs", ".css"}
 _live_rate_lock = threading.Lock()
 _live_rate_buckets: dict[str, list[float]] = {}
 
+HEALTH_CATALOG_TTL_SEC = 300.0
+HEALTH_BQ_WAIT_SEC = 1.5
+_HEALTH_CATALOG_LOCK = threading.Lock()
+_HEALTH_CATALOG_CACHE: dict[str, Any] = {
+    "count": None,
+    "fetched_at": 0.0,
+    "refreshing": False,
+}
+
+
+def _get_health_catalog_count(bq_configured: bool) -> tuple[int, bool]:
+    """Return cached BigQuery shelter catalog count without blocking /health on cold start."""
+    if not bq_configured:
+        return 12, False
+    now = time.monotonic()
+    need_spawn = False
+    cached_count: int | None = None
+    with _HEALTH_CATALOG_LOCK:
+        cached_count = _HEALTH_CATALOG_CACHE["count"]
+        age = now - float(_HEALTH_CATALOG_CACHE["fetched_at"])
+        if cached_count is not None and age < HEALTH_CATALOG_TTL_SEC:
+            return int(cached_count), False
+        if not _HEALTH_CATALOG_CACHE["refreshing"]:
+            _HEALTH_CATALOG_CACHE["refreshing"] = True
+            need_spawn = True
+
+    done_evt = threading.Event()
+    if need_spawn:
+        def _refresh() -> None:
+            try:
+                cnt = int(get_shelter_catalog_count(get_bigquery_client()))
+                with _HEALTH_CATALOG_LOCK:
+                    _HEALTH_CATALOG_CACHE["count"] = cnt
+                    _HEALTH_CATALOG_CACHE["fetched_at"] = time.monotonic()
+            except Exception:
+                pass
+            finally:
+                with _HEALTH_CATALOG_LOCK:
+                    _HEALTH_CATALOG_CACHE["refreshing"] = False
+                done_evt.set()
+
+        t = threading.Thread(target=_refresh, name="afet-health-bq-refresh", daemon=True)
+        t.start()
+        done_evt.wait(timeout=HEALTH_BQ_WAIT_SEC)
+    else:
+        deadline = time.monotonic() + HEALTH_BQ_WAIT_SEC
+        while time.monotonic() < deadline:
+            with _HEALTH_CATALOG_LOCK:
+                if not _HEALTH_CATALOG_CACHE["refreshing"]:
+                    break
+            time.sleep(0.05)
+
+    with _HEALTH_CATALOG_LOCK:
+        final_count = _HEALTH_CATALOG_CACHE["count"]
+        pending = bool(_HEALTH_CATALOG_CACHE["refreshing"])
+    if final_count is not None:
+        return int(final_count), pending
+    return 12, pending
+
 
 def _check_live_rate_limit(client_ip: str) -> tuple[bool, int]:
     now = time.monotonic()
@@ -174,19 +233,19 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
         if path == "/health":
             bq_configured = bool(os.environ.get("BQ_PROJECT_ID", "").strip())
             live_token_set = bool(os.environ.get("AFET_LIVE_DISPATCH_TOKEN", "").strip())
-            catalog_count = get_shelter_catalog_count(get_bigquery_client()) if bq_configured else 12
-            return self._send_json(
-                200,
-                {
-                    "ok": True,
-                    "service": "afet-telsiz-adk",
-                    "bigqueryConfigured": bq_configured,
-                    "distanceEngine": "bigquery-st-distance" if bq_configured else "offline-haversine-fallback",
-                    "shelterCatalogCount": catalog_count,
-                    "datasetAttribution": "AFAD Istanbul Open Data (himmetaga/turkiye-afet-haritasi, MIT; capacity=floor(areaSqM/2.5)) + 12 accessibility-verified parks",
-                    "liveDispatchEnabled": live_token_set,
-                },
-            )
+            catalog_count, catalog_pending = _get_health_catalog_count(bq_configured)
+            health_payload: dict[str, Any] = {
+                "ok": True,
+                "service": "afet-telsiz-adk",
+                "bigqueryConfigured": bq_configured,
+                "distanceEngine": "bigquery-st-distance" if bq_configured else "offline-haversine-fallback",
+                "shelterCatalogCount": catalog_count,
+                "datasetAttribution": "AFAD Istanbul Open Data (himmetaga/turkiye-afet-haritasi, MIT; capacity=floor(areaSqM/2.5)) + 12 accessibility-verified parks",
+                "liveDispatchEnabled": live_token_set,
+            }
+            if catalog_pending:
+                health_payload["catalogCountPending"] = True
+            return self._send_json(200, health_payload)
         if path == "/api/eval":
             return self._send_json(200, run_benchmark(), cors_open=True)
         if path == "/api/evacuate":

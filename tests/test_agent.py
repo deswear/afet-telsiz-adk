@@ -229,6 +229,40 @@ class AfetTelsizAdkTests(unittest.TestCase):
             srv.server_close()
             thread.join(timeout=3)
 
+    def test_health_returns_fast_when_bigquery_count_blocks(self) -> None:
+        import os
+        import time
+        from unittest.mock import patch
+        import server as srv_mod
+
+        with srv_mod._HEALTH_CATALOG_LOCK:
+            srv_mod._HEALTH_CATALOG_CACHE.update({"count": None, "fetched_at": 0.0, "refreshing": False})
+
+        def _slow_count(_client=None):
+            time.sleep(5.0)
+            return 3136
+
+        srv = create_http_server("127.0.0.1", 0)
+        port = srv.server_address[1]
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with patch.dict(os.environ, {"BQ_PROJECT_ID": "test-project"}):
+                with patch.object(srv_mod, "get_bigquery_client", return_value=object()):
+                    with patch.object(srv_mod, "get_shelter_catalog_count", side_effect=_slow_count):
+                        t0 = time.monotonic()
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=4) as resp:
+                            elapsed = time.monotonic() - t0
+                            self.assertEqual(resp.status, 200)
+                            health = json.loads(resp.read().decode("utf-8"))
+                            self.assertTrue(health["ok"])
+                            self.assertTrue(health.get("catalogCountPending"))
+                            self.assertLess(elapsed, 2.5)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            thread.join(timeout=3)
+
 
 if __name__ == "__main__":
     unittest.main()
