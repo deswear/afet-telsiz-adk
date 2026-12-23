@@ -203,20 +203,21 @@
     .dot-alt { background: #6b7280; }
 
     pre {
-      margin: 0 0 16px;
+      margin: 0 0 14px;
       padding: 12px 14px;
       background: #111827;
       color: #e5e7eb;
       font-family: var(--mono);
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       white-space: pre-wrap;
       word-break: break-word;
       overflow-wrap: anywhere;
       line-height: 1.45;
       border-radius: 4px;
-      max-height: 260px;
       overflow-y: auto;
     }
+    #sqlOut { max-height: none; overflow-y: visible; }
+    #payloadOut { max-height: 290px; }
 
     .receipt-banner {
       margin: 14px 0 0;
@@ -248,6 +249,9 @@
       margin: 0 0 8px;
       font-size: 1.15rem;
       letter-spacing: -0.015em;
+    }
+    dialog.assistant-review h2:focus {
+      outline: none;
     }
     dialog.assistant-review > p {
       margin: 0 0 16px;
@@ -330,26 +334,26 @@
     <section>
       <h2 data-i18n="secScenarios">1. One-Click Emergency Scenarios</h2>
       <div class="presets">
-        <button type="button" class="preset" data-text="Collapsed building in Uskudar, 2 people trapped and injured, send help">
+        <button type="button" class="preset" data-text="Collapsed building in Üsküdar, 2 people trapped and injured, send help">
           <span class="tag p1">P1_LIFE_THREAT</span>
-          <span class="sample">Collapsed building in Uskudar (2 trapped)...</span>
+          <span class="sample">Collapsed building in Üsküdar (2 trapped)...</span>
         </button>
-        <button type="button" class="preset" data-text="Kadikoy Iskele onunde enkaz altinda 3 yarali var acil yardim">
+        <button type="button" class="preset" data-text="Kadıköy İskele önünde enkaz altında 3 yaralı var acil yardım">
           <span class="tag p1">P1 (TR)</span>
           <span class="sample">Kadıköy enkaz altında 3 yaralı...</span>
         </button>
-        <button type="button" class="preset" data-text="Uskudar meydaninda 2 engelli ve yasli vatandas tahliye bekliyor">
+        <button type="button" class="preset" data-text="Üsküdar meydanında 2 engelli ve yaşlı vatandaş tahliye bekliyor">
           <span class="tag p2">P2_VULNERABLE</span>
           <span class="sample">Üsküdar 2 disabled/elderly (accessible required)...</span>
         </button>
-        <button type="button" class="preset" data-text="Taksim meydaninda 4 kisi toplanma alanina ulasmak istiyor">
+        <button type="button" class="preset" data-text="Taksim meydanında 4 kişi toplanma alanına ulaşmak istiyor">
           <span class="tag p3">P3_GENERAL</span>
           <span class="sample">Taksim 4 people general evacuation...</span>
         </button>
       </div>
 
       <h2 data-i18n="secReport">2. Incident Report</h2>
-      <textarea id="reportInput" placeholder="Describe emergency location, injuries, or accessibility needs...">Collapsed building in Uskudar, 2 people trapped and injured, send help</textarea>
+      <textarea id="reportInput" placeholder="Describe emergency location, injuries, or accessibility needs...">Collapsed building in Üsküdar, 2 people trapped and injured, send help</textarea>
       <div class="actions">
         <button id="runBtn" type="button" class="primary" data-i18n="btnRun">Run 3-Agent Pipeline</button>
         <button id="evalBtn" type="button" class="secondary" data-i18n="btnEval">Run 15-Scenario Eval</button>
@@ -425,7 +429,7 @@
           <a href="/afet_telsiz_evac.network.json" target="_blank" rel="noopener">afet_telsiz_evac.network.json</a> ·
           <a href="/links.json" target="_blank" rel="noopener">links.json</a>
         </p>
-        <h3 class="subhead" data-i18n="sqlTitle">BigQuery GIS Query (ST_DISTANCE)</h3>
+        <h3 class="subhead" data-i18n="sqlTitle">Reference BigQuery GIS SQL (live path: Offline Haversine fallback)</h3>
         <pre id="sqlOut">Run a scenario to inspect the parameterized BigQuery SQL query.</pre>
         <h3 class="subhead" data-i18n="jsonTitle">Dispatch Payload (dry-run JSON)</h3>
         <pre id="payloadOut">Run a scenario to inspect the structured dispatch payload.</pre>

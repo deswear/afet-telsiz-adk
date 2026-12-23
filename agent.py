@@ -13,8 +13,9 @@ from typing import Any
 SAMPLE_SHELTERS: list[dict[str, Any]] = [
     {
         "shelter_id": "SH-IST-001",
-        "name": "Taksim Gezi Parki Toplanma Alani",
-        "district": "Beyoglu",
+        "name": "Taksim Gezi Parkı Toplanma Alanı",
+        "district": "Beyoğlu",
+        "side": "europe",
         "lat": 41.0383,
         "lng": 28.9870,
         "capacity": 3500,
@@ -22,8 +23,9 @@ SAMPLE_SHELTERS: list[dict[str, Any]] = [
     },
     {
         "shelter_id": "SH-IST-002",
-        "name": "Kadikoy Yogurtcu Parki Toplanma Alani",
-        "district": "Kadikoy",
+        "name": "Kadıköy Yoğurtçu Parkı Toplanma Alanı",
+        "district": "Kadıköy",
+        "side": "anatolia",
         "lat": 40.9855,
         "lng": 29.0372,
         "capacity": 2800,
@@ -31,8 +33,9 @@ SAMPLE_SHELTERS: list[dict[str, Any]] = [
     },
     {
         "shelter_id": "SH-IST-003",
-        "name": "Besiktas Abbasağa Parki Toplanma Alani",
-        "district": "Besiktas",
+        "name": "Beşiktaş Abbasağa Parkı Toplanma Alanı",
+        "district": "Beşiktaş",
+        "side": "europe",
         "lat": 41.0468,
         "lng": 29.0079,
         "capacity": 1900,
@@ -40,8 +43,9 @@ SAMPLE_SHELTERS: list[dict[str, Any]] = [
     },
     {
         "shelter_id": "SH-IST-004",
-        "name": "Macka Demokrasi Parki Toplanma Alani",
-        "district": "Sisli",
+        "name": "Maçka Demokrasi Parkı Toplanma Alanı",
+        "district": "Şişli",
+        "side": "europe",
         "lat": 41.0445,
         "lng": 28.9942,
         "capacity": 4200,
@@ -49,12 +53,23 @@ SAMPLE_SHELTERS: list[dict[str, Any]] = [
     },
     {
         "shelter_id": "SH-IST-005",
-        "name": "Uskudar Meydani Acik Alan",
-        "district": "Uskudar",
+        "name": "Üsküdar Meydanı Açık Alan",
+        "district": "Üsküdar",
+        "side": "anatolia",
         "lat": 41.0260,
         "lng": 29.0155,
         "capacity": 2200,
         "accessible": False,
+    },
+    {
+        "shelter_id": "SH-IST-006",
+        "name": "Üsküdar Fethi Paşa Korusu Toplanma Alanı",
+        "district": "Üsküdar",
+        "side": "anatolia",
+        "lat": 41.0312,
+        "lng": 29.0248,
+        "capacity": 2400,
+        "accessible": True,
     },
 ]
 
@@ -254,6 +269,31 @@ def query_nearest_shelters(
     }
 
 
+_BOSPHORUS_CENTERLINE = [
+    (40.990, 29.005),
+    (41.020, 29.009),
+    (41.045, 29.026),
+    (41.070, 29.050),
+]
+
+
+def _bosphorus_side(lat: float, lng: float) -> str:
+    """Classify a central Istanbul coordinate as 'anatolia' or 'europe' relative to the Bosphorus."""
+    pts = _BOSPHORUS_CENTERLINE
+    if lat <= pts[0][0]:
+        border_lng = pts[0][1]
+    elif lat >= pts[-1][0]:
+        border_lng = pts[-1][1]
+    else:
+        border_lng = pts[-1][1]
+        for (lat0, lng0), (lat1, lng1) in zip(pts, pts[1:]):
+            if lat0 <= lat <= lat1:
+                t = (lat - lat0) / (lat1 - lat0)
+                border_lng = lng0 + t * (lng1 - lng0)
+                break
+    return "anatolia" if lng >= border_lng else "europe"
+
+
 def _rank_offline_shelters(
     lat: float,
     lng: float,
@@ -261,6 +301,7 @@ def _rank_offline_shelters(
     require_accessible: bool,
     limit: int,
 ) -> list[dict[str, Any]]:
+    incident_side = _bosphorus_side(float(lat), float(lng))
     candidates: list[dict[str, Any]] = []
     for item in SAMPLE_SHELTERS:
         if item["capacity"] < int(min_capacity):
@@ -269,9 +310,10 @@ def _rank_offline_shelters(
             continue
         enriched = dict(item)
         enriched["distance_km"] = haversine_km(float(lat), float(lng), item["lat"], item["lng"])
+        enriched["same_side"] = item.get("side") == incident_side
         candidates.append(enriched)
 
-    candidates.sort(key=lambda s: (s["distance_km"], -s["capacity"]))
+    candidates.sort(key=lambda s: (0 if s["same_side"] else 1, s["distance_km"], -s["capacity"]))
     return candidates[: max(1, int(limit))]
 
 

@@ -57,6 +57,14 @@ class AfetTelsizAdkTests(unittest.TestCase):
         self.assertTrue(all(s["accessible"] for s in res_acc["shelters"]))
         self.assertNotEqual(res_acc["shelters"][0]["shelter_id"], "SH-IST-005")
 
+    def test_uskudar_p2_never_routes_across_bosphorus(self) -> None:
+        p2 = run_evacuation_pipeline("Üsküdar meydanında 2 engelli ve yaşlı vatandaş tahliye bekliyor", dry_run=True)
+        self.assertEqual(p2["triage"]["priority"], "P2_VULNERABLE_EVAC")
+        self.assertEqual(p2["selected_shelter"]["shelter_id"], "SH-IST-006")
+        self.assertEqual(p2["selected_shelter"]["side"], "anatolia")
+        self.assertTrue(p2["selected_shelter"]["accessible"])
+        self.assertTrue(p2["selected_shelter"]["same_side"])
+
     def test_dispatch_dry_run_for_p1_and_p3(self) -> None:
         p1 = run_evacuation_pipeline("Kadikoy enkaz altinda 2 yarali var", dry_run=True)
         self.assertEqual(p1["triage"]["priority"], "P1_LIFE_THREAT")
@@ -93,6 +101,16 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 self.assertEqual(health["service"], "afet-telsiz-adk")
                 self.assertIn("distanceEngine", health)
                 self.assertFalse(health["liveDispatchEnabled"])
+
+            # Read-only GET triage (prevents pre-consent POST warning in Stage-1 P4 check)
+            from urllib.parse import quote
+            get_q = quote("Üsküdar meydanında 2 engelli ve yaşlı vatandaş tahliye bekliyor")
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/evacuate?report_text={get_q}", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                evac_get = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(evac_get["triage"]["priority"], "P2_VULNERABLE_EVAC")
+                self.assertEqual(evac_get["selected_shelter"]["shelter_id"], "SH-IST-006")
+                self.assertTrue(evac_get["dispatch"]["dry_run"])
 
             # Fail-closed lock on dry_run=false without operator token -> 403
             locked_req = urllib.request.Request(

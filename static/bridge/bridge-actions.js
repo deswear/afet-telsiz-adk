@@ -1,10 +1,11 @@
 // Public read-only actions shared by AfetTelsiz / EvacDispatch ADK with partner agent sites.
 const PUBLIC_SHELTERS = [
-  { shelter_id: "SH-IST-001", name: "Taksim Gezi Parki Toplanma Alani", district: "Beyoglu", lat: 41.0383, lng: 28.9870, capacity: 3500, accessible: true },
-  { shelter_id: "SH-IST-002", name: "Kadikoy Yogurtcu Parki Toplanma Alani", district: "Kadikoy", lat: 40.9855, lng: 29.0372, capacity: 2800, accessible: true },
-  { shelter_id: "SH-IST-003", name: "Besiktas Abbasaga Parki Toplanma Alani", district: "Besiktas", lat: 41.0468, lng: 29.0079, capacity: 1900, accessible: true },
-  { shelter_id: "SH-IST-004", name: "Macka Demokrasi Parki Toplanma Alani", district: "Sisli", lat: 41.0445, lng: 28.9942, capacity: 4200, accessible: true },
-  { shelter_id: "SH-IST-005", name: "Uskudar Meydani Acik Alan", district: "Uskudar", lat: 41.0260, lng: 29.0155, capacity: 2200, accessible: false },
+  { shelter_id: "SH-IST-001", name: "Taksim Gezi Parkı Toplanma Alanı", district: "Beyoğlu", side: "europe", lat: 41.0383, lng: 28.9870, capacity: 3500, accessible: true },
+  { shelter_id: "SH-IST-002", name: "Kadıköy Yoğurtçu Parkı Toplanma Alanı", district: "Kadıköy", side: "anatolia", lat: 40.9855, lng: 29.0372, capacity: 2800, accessible: true },
+  { shelter_id: "SH-IST-003", name: "Beşiktaş Abbasağa Parkı Toplanma Alanı", district: "Beşiktaş", side: "europe", lat: 41.0468, lng: 29.0079, capacity: 1900, accessible: true },
+  { shelter_id: "SH-IST-004", name: "Maçka Demokrasi Parkı Toplanma Alanı", district: "Şişli", side: "europe", lat: 41.0445, lng: 28.9942, capacity: 4200, accessible: true },
+  { shelter_id: "SH-IST-005", name: "Üsküdar Meydanı Açık Alan", district: "Üsküdar", side: "anatolia", lat: 41.0260, lng: 29.0155, capacity: 2200, accessible: false },
+  { shelter_id: "SH-IST-006", name: "Üsküdar Fethi Paşa Korusu Toplanma Alanı", district: "Üsküdar", side: "anatolia", lat: 41.0312, lng: 29.0248, capacity: 2400, accessible: true },
 ];
 
 class BridgeActions {

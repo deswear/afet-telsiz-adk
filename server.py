@@ -8,7 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlparse
 
 from agent import dispatch_evacuation, query_nearest_shelters, triage_emergency_report
 from eval_benchmark import run_benchmark
@@ -180,6 +180,22 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
             )
         if path == "/api/eval":
             return self._send_json(200, run_benchmark(), cors_open=True)
+        if path == "/api/evacuate":
+            qs = parse_qs(urlparse(self.path).query)
+            report_text = str((qs.get("report_text") or [""])[0]).strip()
+            if not report_text:
+                return self._send_json(400, {"error": "report_text is required"}, cors_open=True)
+            if len(report_text) > 600:
+                return self._send_json(400, {"error": "report_text must be <= 600 characters"}, cors_open=True)
+            lat_raw = (qs.get("lat") or [None])[0]
+            lng_raw = (qs.get("lng") or [None])[0]
+            try:
+                lat = float(lat_raw) if lat_raw not in (None, "") else None
+                lng = float(lng_raw) if lng_raw not in (None, "") else None
+            except ValueError:
+                return self._send_json(400, {"error": "lat and lng must be numeric"}, cors_open=True)
+            result = _run_traced_pipeline(report_text=report_text, lat=lat, lng=lng, dry_run=True)
+            return self._send_json(200, result, cors_open=True)
 
         # Serve /.well-known/agent-manifest.json from root manifest if not separately created
         if path == "/.well-known/agent-manifest.json":

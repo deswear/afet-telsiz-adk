@@ -2,11 +2,12 @@
 // Exports EvacApp.page so both the manual UI and Open Agentic Web site actions share one state & logic.
 
 const SHELTER_CATALOG = [
-  { shelter_id: "SH-IST-001", name: "Taksim Gezi Parki Toplanma Alani", district: "Beyoglu", lat: 41.0383, lng: 28.9870, capacity: 3500, accessible: true },
-  { shelter_id: "SH-IST-002", name: "Kadikoy Yogurtcu Parki Toplanma Alani", district: "Kadikoy", lat: 40.9855, lng: 29.0372, capacity: 2800, accessible: true },
-  { shelter_id: "SH-IST-003", name: "Besiktas Abbasaga Parki Toplanma Alani", district: "Besiktas", lat: 41.0468, lng: 29.0079, capacity: 1900, accessible: true },
-  { shelter_id: "SH-IST-004", name: "Macka Demokrasi Parki Toplanma Alani", district: "Sisli", lat: 41.0445, lng: 28.9942, capacity: 4200, accessible: true },
-  { shelter_id: "SH-IST-005", name: "Uskudar Meydani Acik Alan", district: "Uskudar", lat: 41.0260, lng: 29.0155, capacity: 2200, accessible: false },
+  { shelter_id: "SH-IST-001", name: "Taksim Gezi Parkı Toplanma Alanı", district: "Beyoğlu", side: "europe", lat: 41.0383, lng: 28.9870, capacity: 3500, accessible: true },
+  { shelter_id: "SH-IST-002", name: "Kadıköy Yoğurtçu Parkı Toplanma Alanı", district: "Kadıköy", side: "anatolia", lat: 40.9855, lng: 29.0372, capacity: 2800, accessible: true },
+  { shelter_id: "SH-IST-003", name: "Beşiktaş Abbasağa Parkı Toplanma Alanı", district: "Beşiktaş", side: "europe", lat: 41.0468, lng: 29.0079, capacity: 1900, accessible: true },
+  { shelter_id: "SH-IST-004", name: "Maçka Demokrasi Parkı Toplanma Alanı", district: "Şişli", side: "europe", lat: 41.0445, lng: 28.9942, capacity: 4200, accessible: true },
+  { shelter_id: "SH-IST-005", name: "Üsküdar Meydanı Açık Alan", district: "Üsküdar", side: "anatolia", lat: 41.0260, lng: 29.0155, capacity: 2200, accessible: false },
+  { shelter_id: "SH-IST-006", name: "Üsküdar Fethi Paşa Korusu Toplanma Alanı", district: "Üsküdar", side: "anatolia", lat: 41.0312, lng: 29.0248, capacity: 2400, accessible: true },
 ];
 
 const I18N = {
@@ -28,7 +29,7 @@ const I18N = {
     thShelter: "Shelter",
     thAcc: "Access",
     thStatus: "Status",
-    sqlTitle: "BigQuery GIS Query (ST_DISTANCE)",
+    sqlTitle: "Reference BigQuery GIS SQL (live path: Offline Haversine fallback)",
     jsonTitle: "Dispatch Payload (dry-run JSON)",
     ready: "Ready",
     running: "Running...",
@@ -51,7 +52,7 @@ const I18N = {
     thShelter: "Sığınak",
     thAcc: "Eriş.",
     thStatus: "Durum",
-    sqlTitle: "BigQuery GIS Sorgusu (ST_DISTANCE)",
+    sqlTitle: "Referans BigQuery GIS SQL (canlı yol: Çevrimdışı Haversine yedek)",
     jsonTitle: "Sevk Çıktısı (dry-run JSON)",
     ready: "Hazır",
     running: "Çalıştırılıyor...",
@@ -120,10 +121,8 @@ class EvacPageController {
     if (statusText) statusText.textContent = I18N[this.lang].running;
 
     try {
-      const res = await fetch("/api/evacuate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ report_text: cleaned, dry_run: true }),
+      const res = await fetch(`/api/evacuate?report_text=${encodeURIComponent(cleaned)}`, {
+        method: "GET",
       });
       const data = await res.json();
       if (!res.ok) {
@@ -393,7 +392,7 @@ class EvacPageController {
       baseLayer.appendChild(this._svgEl("line", { x1: 0, y1: (H / 4) * i, x2: W, y2: (H / 4) * i, stroke: "#e2e8f0", "stroke-width": 0.6, opacity: 0.55 }));
     }
 
-    // Subtle district & waterway captions (only when cleanly inside viewport)
+    // Subtle district & waterway captions (filtered dynamically to prevent overlap with pins or labels)
     const landmarks = [
       { lat: 41.0369, lng: 28.9850, en: "Taksim", tr: "Taksim", water: false },
       { lat: 41.0445, lng: 29.0040, en: "Beşiktaş", tr: "Beşiktaş", water: false },
@@ -401,24 +400,6 @@ class EvacPageController {
       { lat: 40.9920, lng: 29.0370, en: "Kadıköy", tr: "Kadıköy", water: false },
       { lat: 41.0345, lng: 29.0145, en: "BOSPHORUS", tr: "BOĞAZ", water: true },
     ];
-    landmarks.forEach((lm) => {
-      const lp = project(lm.lat, lm.lng);
-      if (lp.x >= 26 && lp.x <= W - 26 && lp.y >= 20 && lp.y <= H - 20) {
-        const el = this._svgEl("text", {
-          x: lp.x,
-          y: lp.y,
-          fill: lm.water ? "#64748b" : "#94a3b8",
-          "font-size": lm.water ? 7.2 : 8,
-          "font-weight": lm.water ? 600 : 500,
-          "font-family": "system-ui, -apple-system, sans-serif",
-          "text-anchor": "middle",
-          "letter-spacing": lm.water ? "0.14em" : "0.02em",
-          opacity: lm.water ? 0.72 : 0.85,
-        });
-        el.textContent = this.lang === "tr" ? lm.tr : lm.en;
-        baseLayer.appendChild(el);
-      }
-    });
     evacMap.appendChild(baseLayer);
 
     const inc = project(triage.lat, triage.lng);
@@ -427,9 +408,9 @@ class EvacPageController {
 
     const clampY = (y) => Math.max(15, Math.min(H - 12, y));
     const clampX = (x, anchor) => {
-      if (anchor === "end") return Math.max(54, Math.min(W - 8, x));
-      if (anchor === "middle") return Math.max(36, Math.min(W - 36, x));
-      return Math.max(8, Math.min(W - 58, x));
+      if (anchor === "end") return Math.max(58, Math.min(W - 8, x));
+      if (anchor === "middle") return Math.max(38, Math.min(W - 38, x));
+      return Math.max(8, Math.min(W - 62, x));
     };
 
     const routesLayer = this._svgEl("g", {});
@@ -438,25 +419,27 @@ class EvacPageController {
     // Alternative shelters (lines + markers + collision-aware labels)
     alternatives.forEach((s) => {
       const sp = project(s.lat, s.lng);
+      occupied.push({ x: sp.x, y: sp.y });
       routesLayer.appendChild(this._svgEl("line", { x1: inc.x, y1: inc.y, x2: sp.x, y2: sp.y, stroke: "#94a3b8", "stroke-width": 1, "stroke-dasharray": "3 3" }));
       routesLayer.appendChild(this._svgEl("circle", { cx: sp.x, cy: sp.y, r: 4.2, fill: "#64748b", stroke: "#ffffff", "stroke-width": 1.2 }));
 
-      const anchor = sp.x > W - 92 ? "end" : "start";
+      const anchor = sp.x > W - 102 ? "end" : "start";
       let lx = clampX(anchor === "end" ? sp.x - 8 : sp.x + 8, anchor);
       let ly = clampY(sp.y + 3);
       for (const o of occupied) {
-        if (Math.abs(o.x - lx) < 56 && Math.abs(o.y - ly) < 14) {
-          ly = clampY(sp.y < H / 2 ? sp.y + 15 : sp.y - 9);
+        if (o.x !== sp.x && Math.abs(o.x - lx) < 62 && Math.abs(o.y - ly) < 15) {
+          ly = clampY(sp.y < H / 2 ? sp.y + 15 : sp.y - 10);
         }
       }
       occupied.push({ x: lx, y: ly });
-      const shortTxt = s.shelter_id.replace("SH-IST-", "#") + " " + s.distance_km + "km" + (s.accessible ? " [A]" : "");
+      const shortTxt = s.shelter_id.replace("SH-IST-", "#") + " " + s.distance_km + " km" + (s.accessible ? " [A]" : "");
       labelsLayer.appendChild(this._haloText(lx, ly, shortTxt, { fill: "#475569", size: 8.2, weight: 500, anchor }));
     });
 
     // Selected route + collision-free incident/shelter labels
     if (selected) {
       const sel = project(selected.lat, selected.lng);
+      occupied.push({ x: sel.x, y: sel.y });
       const dPx = Math.hypot(sel.x - inc.x, sel.y - inc.y);
       routesLayer.appendChild(this._svgEl("line", { x1: inc.x, y1: inc.y, x2: sel.x, y2: sel.y, stroke: "#15803d", "stroke-width": 2.4 }));
       routesLayer.appendChild(this._svgEl("circle", { cx: sel.x, cy: sel.y, r: 9.5, fill: "rgba(21,128,61,0.16)", stroke: "#15803d", "stroke-width": 1.5 }));
@@ -467,16 +450,17 @@ class EvacPageController {
       const distText = selected.distance_km + " km";
 
       if (dPx < 40) {
-        // Adjacent pins (e.g., Uskudar -> SH-IST-005 at 0.061 km): fan labels cleanly into 3 quadrants
-        const incAnchor = inc.x < 78 ? "start" : "end";
+        // Adjacent pins (e.g., Üsküdar -> SH-IST-005 at 0.061 km): fan labels cleanly into 3 quadrants
+        const incAnchor = inc.x < 82 ? "start" : "end";
         const incX = clampX(incAnchor === "end" ? inc.x - 13 : inc.x + 13, incAnchor);
         const incY = clampY(inc.y - 6);
-        const selAnchor = sel.x > W - 78 ? "end" : "start";
+        const selAnchor = sel.x > W - 82 ? "end" : "start";
         const selX = clampX(selAnchor === "end" ? sel.x - 13 : sel.x + 13, selAnchor);
-        const selY = clampY(sel.y + 14);
+        const selY = clampY(sel.y + 15);
         const midX = clampX((inc.x + sel.x) / 2, "middle");
         const midY = clampY(Math.min(inc.y, sel.y) - 18);
 
+        occupied.push({ x: midX, y: midY }, { x: selX, y: selY }, { x: incX, y: incY });
         labelsLayer.appendChild(this._haloText(midX, midY, distText, { fill: "#15803d", size: 9.2, weight: 700, anchor: "middle" }));
         labelsLayer.appendChild(this._haloText(selX, selY, selText, { fill: "#111827", size: 8.8, weight: 700, anchor: selAnchor }));
         labelsLayer.appendChild(this._haloText(incX, incY, incText, { fill: incColor, size: 8.8, weight: 700, anchor: incAnchor }));
@@ -487,21 +471,43 @@ class EvacPageController {
         const nx = -(sel.y - inc.y) / dPx;
         const ny = (sel.x - inc.x) / dPx;
         const offSign = ny > 0 ? -1 : 1;
-        const dLx = clampX(midX + nx * offSign * 11, "middle");
-        const dLy = clampY(midY + ny * offSign * 11);
+        const dLx = clampX(midX + nx * offSign * 12, "middle");
+        const dLy = clampY(midY + ny * offSign * 12);
 
-        const selAnchor = sel.x > W - 82 ? "end" : "start";
+        const selAnchor = sel.x > W - 88 ? "end" : "start";
         const selX = clampX(selAnchor === "end" ? sel.x - 12 : sel.x + 12, selAnchor);
         const selY = clampY(sel.y + 3);
-        const incAnchor = inc.x > W - 82 ? "end" : "start";
+        const incAnchor = inc.x > W - 88 ? "end" : "start";
         const incX = clampX(incAnchor === "end" ? inc.x - 12 : inc.x + 12, incAnchor);
         const incY = clampY(inc.y + 3);
 
+        occupied.push({ x: dLx, y: dLy }, { x: selX, y: selY }, { x: incX, y: incY });
         labelsLayer.appendChild(this._haloText(dLx, dLy, distText, { fill: "#15803d", size: 9.2, weight: 700, anchor: "middle" }));
         labelsLayer.appendChild(this._haloText(selX, selY, selText, { fill: "#111827", size: 8.8, weight: 700, anchor: selAnchor }));
         labelsLayer.appendChild(this._haloText(incX, incY, incText, { fill: incColor, size: 8.8, weight: 700, anchor: incAnchor }));
       }
     }
+
+    // Draw only landmarks that have clear breathing room from every pin & pin label
+    landmarks.forEach((lm) => {
+      const lp = project(lm.lat, lm.lng);
+      if (lp.x < 30 || lp.x > W - 30 || lp.y < 22 || lp.y > H - 22) return;
+      const collides = occupied.some((o) => Math.abs(o.x - lp.x) < 52 && Math.abs(o.y - lp.y) < 19);
+      if (collides) return;
+      const el = this._svgEl("text", {
+        x: lp.x,
+        y: lp.y,
+        fill: lm.water ? "#64748b" : "#94a3b8",
+        "font-size": lm.water ? 7.2 : 8,
+        "font-weight": lm.water ? 600 : 500,
+        "font-family": "system-ui, -apple-system, sans-serif",
+        "text-anchor": "middle",
+        "letter-spacing": lm.water ? "0.14em" : "0.02em",
+        opacity: lm.water ? 0.72 : 0.85,
+      });
+      el.textContent = this.lang === "tr" ? lm.tr : lm.en;
+      baseLayer.appendChild(el);
+    });
 
     // Incident marker drawn on top of routes
     routesLayer.appendChild(this._svgEl("circle", { cx: inc.x, cy: inc.y, r: 10, fill: "rgba(185,28,28,0.14)", stroke: incColor, "stroke-width": 1.6 }));
@@ -592,9 +598,9 @@ class EvacPageController {
     if (!evalSummary || !evalTable || !evalBody) return;
     const passed = data.results.filter((r) => r.priority_ok && r.accessible_ok).length;
     evalSummary.textContent =
-      `${passed}/${data.total} passed · P1 recall ${(data.p1_recall * 100).toFixed(0)}% · ` +
-      `accessible ${(data.accessibility_compliance_rate * 100).toFixed(0)}% · ` +
-      `avg ${data.avg_latency_ms} ms / p95 ${data.p95_latency_ms} ms`;
+      this.lang === "tr"
+        ? `Deterministik test seti: ${passed}/${data.total} geçti · P1 yakalama %${(data.p1_recall * 100).toFixed(0)} · erişilebilir %${(data.accessibility_compliance_rate * 100).toFixed(0)} · ort ${data.avg_latency_ms}ms (p95 ${data.p95_latency_ms}ms)`
+        : `Deterministic fixture: ${passed}/${data.total} passed · P1 recall ${(data.p1_recall * 100).toFixed(0)}% · accessible ${(data.accessibility_compliance_rate * 100).toFixed(0)}% · avg ${data.avg_latency_ms}ms (p95 ${data.p95_latency_ms}ms)`;
     evalBody.replaceChildren();
     data.results.forEach((r) => {
       const tr = document.createElement("tr");

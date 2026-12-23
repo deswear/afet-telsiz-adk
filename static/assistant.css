@@ -42,13 +42,15 @@
 
 .assistant-panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
+  grid-template-columns: minmax(0, 1fr) 280px;
   gap: 16px;
   margin-top: 12px;
 }
 
 #agent-app.ns-composed-app [data-ns-slot="chat"] { height: 560px; }
 #agent-app .ns-chat { background: var(--ns-bg); }
+#agent-app .ns-card { box-shadow: none; }
+#agent-app .ns-agent-name { white-space: normal; overflow-wrap: anywhere; }
 #agent-app input[type="checkbox"],
 #agent-app input[type="radio"] { width: auto; }
 #agent-app .ns-header { flex-wrap: wrap; }
