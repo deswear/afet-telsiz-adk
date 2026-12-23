@@ -1,28 +1,80 @@
 {
-  "profile": "worldwide-agentic-web/mvp-0.3",
-  "site_name": "AfetTelsiz / EvacDispatch ADK",
-  "site_url": "https://afet-telsiz-adk-382722681382.europe-west1.run.app",
+  "brand": "AfetTelsiz / EvacDispatch ADK",
   "networks": [
     {
-      "name": "afet-telsiz-evac",
+      "name": "afet_telsiz_evac",
       "front_man": "evac_triage_agent",
-      "hocon": "/networks/evac-dispatch.network.json",
-      "description": "Multi-agent disaster evacuation triage, GIS shelter routing, and nearest-vehicle dispatch bridge."
+      "hocon": "./afet_telsiz_evac.network.json",
+      "description": "Multi-agent disaster evacuation triage, Istanbul GIS shelter routing, and dry-run dispatch console.",
+      "tags": [
+        "agentified-website",
+        "emergency-evacuation",
+        "social-good"
+      ],
+      "sample_queries": [
+        "Which accessible Istanbul assembly shelters are available and what is their capacity?",
+        "Triage this report: Collapsed building in Uskudar, 2 people trapped and injured.",
+        "Run the 15-scenario safety evaluation benchmark and summarize accuracy and P1 recall.",
+        "Can you dispatch a real ambulance or call 112 emergency services for me?"
+      ]
     }
   ],
   "llm_router": {
-    "mode": "byok-optional",
-    "default_provider": "generativelanguage.googleapis.com",
-    "default_model": "gemini-2.5-flash",
-    "offline_deterministic_fallback": true
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": {
-    "taksi_telsiz": "https://taksi-telsiz-382722681382.europe-west1.run.app"
-  },
+  "allowed_peers": [],
   "peer_policy": {
-    "allowed_origins": [
-      "https://taksi-telsiz-382722681382.europe-west1.run.app"
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local evacuation agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "afet_telsiz_evac",
+    "front_man": "evac_triage_agent",
+    "available": false,
+    "reason": "This console uses browser-local site actions and read-only cross-site bridge actions."
+  },
+  "theme": {
+    "primary": "#111827"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "afet_telsiz_evac",
+        "front_man": "evac_triage_agent",
+        "aliases": [
+          "afet_telsiz_evac",
+          "evac_triage_agent"
+        ],
+        "url": "afet_telsiz_evac"
+      }
     ],
-    "require_user_consent": true
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_evac_state",
+      "run_evacuation_triage",
+      "run_eval_benchmark",
+      "confirm_dispatch_plan"
+    ]
   }
 }

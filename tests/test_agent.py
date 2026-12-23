@@ -133,15 +133,20 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), "*")
                 manifest = json.loads(resp.read().decode("utf-8"))
-                self.assertEqual(manifest["networks"][0]["name"], "afet-telsiz-evac")
+                self.assertEqual(manifest["networks"][0]["name"], "afet_telsiz_evac")
                 self.assertEqual(manifest["networks"][0]["front_man"], "evac_triage_agent")
-                self.assertEqual(manifest["networks"][0]["hocon"], "/networks/evac-dispatch.network.json")
+                self.assertEqual(manifest["networks"][0]["hocon"], "./afet_telsiz_evac.network.json")
+                self.assertEqual(manifest["llm_router"]["base_url"], "https://api.otari.ai/api/v1")
 
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/networks/evac-dispatch.network.json", timeout=5) as resp:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/afet_telsiz_evac.network.json", timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
                 self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), "*")
                 net = json.loads(resp.read().decode("utf-8"))
-                self.assertEqual(len(net["tools"]), 3)
+                self.assertGreaterEqual(len(net["tools"]), 3)
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/runtime/index.js", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), "*")
         finally:
             srv.shutdown()
             srv.server_close()

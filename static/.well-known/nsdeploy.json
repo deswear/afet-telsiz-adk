@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "afet_telsiz_evac",
+      "front_man": "evac_triage_agent",
+      "aliases": [
+        "afet_telsiz_evac",
+        "evac_triage_agent"
+      ],
+      "url": "afet_telsiz_evac"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

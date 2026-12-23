@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "afet_telsiz_evac",
+  "front_man": "evac_triage_agent",
+  "available": false,
+  "reason": "This console uses browser-local site actions and read-only cross-site bridge actions."
+}

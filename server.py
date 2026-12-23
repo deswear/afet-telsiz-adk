@@ -8,6 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from agent import dispatch_evacuation, query_nearest_shelters, triage_emergency_report
 from eval_benchmark import run_benchmark
@@ -16,6 +17,20 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 MAX_BODY_BYTES = 128 * 1024
 LIVE_RATE_WINDOW_SEC = 600
 LIVE_RATE_MAX_REQUESTS = 5
+
+MIME_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".hocon": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+}
+
+CORS_SUFFIXES = {".json", ".hocon", ".js", ".mjs", ".css"}
 
 _live_rate_lock = threading.Lock()
 _live_rate_buckets: dict[str, list[float]] = {}
@@ -39,6 +54,28 @@ def _mask_bigquery_project(sql: str) -> str:
     if project_id and f"{project_id}." in sql:
         return sql.replace(f"{project_id}.", "<GCP_PROJECT>.")
     return sql
+
+
+def _needs_cors(rel_path: str, suffix: str) -> bool:
+    return (
+        suffix in CORS_SUFFIXES
+        or rel_path.startswith(".well-known/")
+        or rel_path.startswith("bridge/")
+    )
+
+
+def _resolve_static(url_path: str) -> Path | None:
+    rel = unquote(url_path).lstrip("/")
+    if not rel or rel == "index.html":
+        rel = "index.html"
+    candidate = (STATIC_DIR / rel).resolve()
+    try:
+        candidate.relative_to(STATIC_DIR.resolve())
+    except ValueError:
+        return None
+    if candidate.is_file():
+        return candidate
+    return None
 
 
 def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float | None = None, dry_run: bool = True) -> dict[str, Any]:
@@ -104,19 +141,27 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self';",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+            "worker-src 'self' blob:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; img-src 'self' data:;",
         )
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_json(self, status: int, payload: dict[str, Any], cors_open: bool = False) -> None:
+        self._send_bytes(
+            status,
+            "application/json; charset=utf-8",
+            json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            cors_open=cors_open,
+        )
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
-        if path in ("/agent-manifest.json", "/.well-known/agent-manifest.json", "/networks/evac-dispatch.network.json"):
+        rel = unquote(path).lstrip("/")
+        suffix = Path(rel).suffix.lower()
+        if _needs_cors(rel, suffix) or path == "/api/eval":
             return self._send_bytes(204, "text/plain; charset=utf-8", b"", cors_open=True)
         return self._send_json(404, {"error": "Not found"})
-
-    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
-        self._send_bytes(status, "application/json; charset=utf-8", json.dumps(payload, ensure_ascii=False).encode("utf-8"))
 
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
@@ -134,19 +179,20 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
                 },
             )
         if path == "/api/eval":
-            return self._send_json(200, run_benchmark())
-        if path in ("/agent-manifest.json", "/.well-known/agent-manifest.json"):
+            return self._send_json(200, run_benchmark(), cors_open=True)
+
+        # Serve /.well-known/agent-manifest.json from root manifest if not separately created
+        if path == "/.well-known/agent-manifest.json":
             manifest_file = STATIC_DIR / "agent-manifest.json"
             if manifest_file.is_file():
                 return self._send_bytes(200, "application/json; charset=utf-8", manifest_file.read_bytes(), cors_open=True)
-        if path == "/networks/evac-dispatch.network.json":
-            net_file = STATIC_DIR / "networks" / "evac-dispatch.network.json"
-            if net_file.is_file():
-                return self._send_bytes(200, "application/json; charset=utf-8", net_file.read_bytes(), cors_open=True)
-        if path in ("/", "/index.html"):
-            index_file = STATIC_DIR / "index.html"
-            if index_file.is_file():
-                return self._send_bytes(200, "text/html; charset=utf-8", index_file.read_bytes())
+
+        target = _resolve_static(path)
+        if target is not None:
+            rel = str(target.relative_to(STATIC_DIR.resolve())).replace("\\", "/")
+            suffix = target.suffix.lower()
+            ctype = MIME_TYPES.get(suffix, "application/octet-stream")
+            return self._send_bytes(200, ctype, target.read_bytes(), cors_open=_needs_cors(rel, suffix))
         return self._send_json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:  # noqa: N802

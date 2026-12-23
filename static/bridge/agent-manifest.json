@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "afet_telsiz_evac"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}
