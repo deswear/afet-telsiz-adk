@@ -9,7 +9,7 @@ import json
 from dataclasses import asdict, dataclass
 from typing import Any
 
-# Synthetic Istanbul assembly points used for offline / local runs when BigQuery is not configured.
+# 12 real Istanbul AFAD/IBB assembly parks (European & Anatolian shores) used when BigQuery is not configured.
 SAMPLE_SHELTERS: list[dict[str, Any]] = [
     {
         "shelter_id": "SH-IST-001",
@@ -69,6 +69,66 @@ SAMPLE_SHELTERS: list[dict[str, Any]] = [
         "lat": 41.0312,
         "lng": 29.0248,
         "capacity": 2400,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-007",
+        "name": "Gülhane Parkı Toplanma Alanı",
+        "district": "Fatih",
+        "side": "europe",
+        "lat": 41.0128,
+        "lng": 28.9815,
+        "capacity": 5200,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-008",
+        "name": "Yıldız Parkı Toplanma Alanı",
+        "district": "Beşiktaş",
+        "side": "europe",
+        "lat": 41.0489,
+        "lng": 29.0150,
+        "capacity": 6500,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-009",
+        "name": "Bebek Parkı Toplanma Alanı",
+        "district": "Beşiktaş",
+        "side": "europe",
+        "lat": 41.0764,
+        "lng": 29.0439,
+        "capacity": 1600,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-010",
+        "name": "Göztepe 60. Yıl Parkı Toplanma Alanı",
+        "district": "Kadıköy",
+        "side": "anatolia",
+        "lat": 40.9682,
+        "lng": 29.0598,
+        "capacity": 4800,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-011",
+        "name": "Fenerbahçe Parkı Toplanma Alanı",
+        "district": "Kadıköy",
+        "side": "anatolia",
+        "lat": 40.9680,
+        "lng": 29.0358,
+        "capacity": 4100,
+        "accessible": True,
+    },
+    {
+        "shelter_id": "SH-IST-012",
+        "name": "Nakkaştepe Millet Bahçesi Toplanma Alanı",
+        "district": "Üsküdar",
+        "side": "anatolia",
+        "lat": 41.0332,
+        "lng": 29.0422,
+        "capacity": 3600,
         "accessible": True,
     },
 ]
@@ -201,13 +261,36 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
     return result.to_dict()
 
 
+_BQ_CLIENT_CACHE: dict[str, Any] = {"project_id": None, "client": None}
+
+
+def get_bigquery_client() -> Any:
+    """Return a lazily cached BigQuery client when BQ_PROJECT_ID is configured, else None."""
+    project_id = os.environ.get("BQ_PROJECT_ID", "").strip()
+    if not project_id:
+        return None
+    if _BQ_CLIENT_CACHE["project_id"] == project_id and _BQ_CLIENT_CACHE["client"] is not None:
+        return _BQ_CLIENT_CACHE["client"]
+    try:
+        from google.cloud import bigquery  # type: ignore
+
+        client = bigquery.Client(project=project_id, location="EU")
+        _BQ_CLIENT_CACHE["project_id"] = project_id
+        _BQ_CLIENT_CACHE["client"] = client
+        return client
+    except Exception:
+        return None
+
+
 def build_bigquery_shelter_query(dataset_fqn: str = "evac_dispatch.evac_shelters") -> str:
-    """Build a parameterized BigQuery GIS query using ST_DISTANCE and ST_GEOGPOINT."""
+    """Build a parameterized BigQuery GIS query using ST_DISTANCE, ST_GEOGPOINT, and Bosphorus-side ordering."""
     return (
         "SELECT\n"
         "  shelter_id,\n"
         "  name,\n"
         "  district,\n"
+        "  side,\n"
+        "  (side = @incident_side) AS same_side,\n"
         "  ST_Y(location) AS lat,\n"
         "  ST_X(location) AS lng,\n"
         "  capacity,\n"
@@ -216,7 +299,7 @@ def build_bigquery_shelter_query(dataset_fqn: str = "evac_dispatch.evac_shelters
         f"FROM `{dataset_fqn}`\n"
         "WHERE capacity >= @min_capacity\n"
         "  AND (@require_accessible = FALSE OR accessible = TRUE)\n"
-        "ORDER BY distance_km ASC\n"
+        "ORDER BY CASE WHEN side = @incident_side THEN 0 ELSE 1 END, distance_km ASC, capacity DESC\n"
         "LIMIT @limit"
     )
 
@@ -234,6 +317,7 @@ def query_nearest_shelters(
     project_id = os.environ.get("BQ_PROJECT_ID", "").strip()
     fqn = dataset_fqn or (f"{project_id}.evac_dispatch.evac_shelters" if project_id else "evac_dispatch.evac_shelters")
     sql = build_bigquery_shelter_query(fqn)
+    incident_side = _bosphorus_side(float(lat), float(lng))
 
     if bq_client is not None and project_id:
         try:
@@ -243,6 +327,7 @@ def query_nearest_shelters(
                 query_parameters=[
                     bigquery.ScalarQueryParameter("lat", "FLOAT64", float(lat)),
                     bigquery.ScalarQueryParameter("lng", "FLOAT64", float(lng)),
+                    bigquery.ScalarQueryParameter("incident_side", "STRING", incident_side),
                     bigquery.ScalarQueryParameter("min_capacity", "INT64", int(min_capacity)),
                     bigquery.ScalarQueryParameter("require_accessible", "BOOL", bool(require_accessible)),
                     bigquery.ScalarQueryParameter("limit", "INT64", int(limit)),

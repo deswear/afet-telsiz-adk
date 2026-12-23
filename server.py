@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from agent import dispatch_evacuation, query_nearest_shelters, triage_emergency_report
+from agent import dispatch_evacuation, get_bigquery_client, query_nearest_shelters, triage_emergency_report
 from eval_benchmark import run_benchmark
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -84,12 +84,14 @@ def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float 
     triage_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
     t1 = time.perf_counter()
+    bq_client = get_bigquery_client()
     shelter_lookup = query_nearest_shelters(
         lat=triage["lat"],
         lng=triage["lng"],
         min_capacity=triage["people_count"],
         require_accessible=triage["requires_accessible_shelter"],
         limit=3,
+        bq_client=bq_client,
     )
     shelters = shelter_lookup["shelters"]
     if not shelters:
@@ -99,6 +101,7 @@ def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float 
             min_capacity=1,
             require_accessible=False,
             limit=3,
+            bq_client=bq_client,
         )
         shelters = shelter_lookup["shelters"]
     shelter_ms = round((time.perf_counter() - t1) * 1000.0, 3)

@@ -43,9 +43,53 @@ class AfetTelsizAdkTests(unittest.TestCase):
         sql = build_bigquery_shelter_query("demo.evac_dispatch.evac_shelters")
         self.assertIn("ST_DISTANCE", sql)
         self.assertIn("ST_GEOGPOINT(@lng, @lat)", sql)
+        self.assertIn("@incident_side", sql)
         self.assertIn("@min_capacity", sql)
         self.assertIn("@require_accessible", sql)
         self.assertIn("@limit", sql)
+
+    def test_bigquery_live_client_path_returns_bigquery_source(self) -> None:
+        import os
+        import sys
+        import types
+        from unittest.mock import patch
+
+        class _FakeJob:
+            def result(self):
+                return [{
+                    "shelter_id": "SH-IST-006",
+                    "name": "Üsküdar Fethi Paşa Korusu Toplanma Alanı",
+                    "district": "Üsküdar",
+                    "side": "anatolia",
+                    "same_side": True,
+                    "lat": 41.0312,
+                    "lng": 29.0248,
+                    "capacity": 2400,
+                    "accessible": True,
+                    "distance_km": 0.96,
+                }]
+
+        class _FakeBqClient:
+            def __init__(self):
+                self.last_sql = ""
+
+            def query(self, sql, job_config=None):
+                self.last_sql = sql
+                return _FakeJob()
+
+        fake_bq_mod = types.SimpleNamespace(
+            QueryJobConfig=lambda query_parameters=None: {"params": query_parameters},
+            ScalarQueryParameter=lambda name, ptype, val: (name, ptype, val),
+        )
+        fake_google_cloud = types.SimpleNamespace(bigquery=fake_bq_mod)
+        fake_google = types.SimpleNamespace(cloud=fake_google_cloud)
+        fake_client = _FakeBqClient()
+        with patch.dict(os.environ, {"BQ_PROJECT_ID": "test-project"}):
+            with patch.dict(sys.modules, {"google": fake_google, "google.cloud": fake_google_cloud, "google.cloud.bigquery": fake_bq_mod}):
+                res = query_nearest_shelters(41.0265, 29.0152, min_capacity=2, require_accessible=True, limit=3, bq_client=fake_client)
+        self.assertEqual(res["source"], "bigquery")
+        self.assertEqual(res["shelters"][0]["shelter_id"], "SH-IST-006")
+        self.assertIn("@incident_side", fake_client.last_sql)
 
     def test_offline_haversine_shelter_ranking_respects_accessibility(self) -> None:
         # Coordinates right on Uskudar non-accessible shelter

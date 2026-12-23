@@ -6,6 +6,12 @@ const PUBLIC_SHELTERS = [
   { shelter_id: "SH-IST-004", name: "Maçka Demokrasi Parkı Toplanma Alanı", district: "Şişli", side: "europe", lat: 41.0445, lng: 28.9942, capacity: 4200, accessible: true },
   { shelter_id: "SH-IST-005", name: "Üsküdar Meydanı Açık Alan", district: "Üsküdar", side: "anatolia", lat: 41.0260, lng: 29.0155, capacity: 2200, accessible: false },
   { shelter_id: "SH-IST-006", name: "Üsküdar Fethi Paşa Korusu Toplanma Alanı", district: "Üsküdar", side: "anatolia", lat: 41.0312, lng: 29.0248, capacity: 2400, accessible: true },
+  { shelter_id: "SH-IST-007", name: "Gülhane Parkı Toplanma Alanı", district: "Fatih", side: "europe", lat: 41.0128, lng: 28.9815, capacity: 5200, accessible: true },
+  { shelter_id: "SH-IST-008", name: "Yıldız Parkı Toplanma Alanı", district: "Beşiktaş", side: "europe", lat: 41.0489, lng: 29.0150, capacity: 6500, accessible: true },
+  { shelter_id: "SH-IST-009", name: "Bebek Parkı Toplanma Alanı", district: "Beşiktaş", side: "europe", lat: 41.0764, lng: 29.0439, capacity: 1600, accessible: true },
+  { shelter_id: "SH-IST-010", name: "Göztepe 60. Yıl Parkı Toplanma Alanı", district: "Kadıköy", side: "anatolia", lat: 40.9682, lng: 29.0598, capacity: 4800, accessible: true },
+  { shelter_id: "SH-IST-011", name: "Fenerbahçe Parkı Toplanma Alanı", district: "Kadıköy", side: "anatolia", lat: 40.9680, lng: 29.0358, capacity: 4100, accessible: true },
+  { shelter_id: "SH-IST-012", name: "Nakkaştepe Millet Bahçesi Toplanma Alanı", district: "Üsküdar", side: "anatolia", lat: 41.0332, lng: 29.0422, capacity: 3600, accessible: true },
 ];
 
 class BridgeActions {

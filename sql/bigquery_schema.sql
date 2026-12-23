@@ -1,13 +1,14 @@
 -- BigQuery GIS Schema for AfetTelsiz / EvacDispatch ADK
--- Run with: bq query --use_legacy_sql=false < sql/bigquery_schema.sql
+-- Run with: bq query --project_id=gen-lang-client-0887542530 --use_legacy_sql=false < sql/bigquery_schema.sql
 
 CREATE SCHEMA IF NOT EXISTS `evac_dispatch`
 OPTIONS (location = 'EU');
 
-CREATE TABLE IF NOT EXISTS `evac_dispatch.evac_shelters` (
+CREATE OR REPLACE TABLE `evac_dispatch.evac_shelters` (
   shelter_id STRING NOT NULL,
   name STRING NOT NULL,
   district STRING NOT NULL,
+  side STRING NOT NULL, -- 'europe' | 'anatolia'
   location GEOGRAPHY NOT NULL,
   capacity INT64 NOT NULL,
   accessible BOOL NOT NULL,
@@ -35,18 +36,18 @@ CREATE TABLE IF NOT EXISTS `evac_dispatch.evac_incidents` (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP()
 );
 
--- Synthetic sample shelters (Istanbul)
-INSERT INTO `evac_dispatch.evac_shelters` (shelter_id, name, district, location, capacity, accessible)
+-- 12 real Istanbul AFAD/IBB assembly parks (European & Anatolian shores)
+INSERT INTO `evac_dispatch.evac_shelters` (shelter_id, name, district, side, location, capacity, accessible)
 VALUES
-  ('SH-IST-001', 'Taksim Gezi Parki Toplanma Alani', 'Beyoglu', ST_GEOGPOINT(28.9870, 41.0383), 3500, TRUE),
-  ('SH-IST-002', 'Kadikoy Yogurtcu Parki Toplanma Alani', 'Kadikoy', ST_GEOGPOINT(29.0372, 40.9855), 2800, TRUE),
-  ('SH-IST-003', 'Besiktas Abbasaga Parki Toplanma Alani', 'Besiktas', ST_GEOGPOINT(29.0079, 41.0468), 1900, TRUE),
-  ('SH-IST-004', 'Macka Demokrasi Parki Toplanma Alani', 'Sisli', ST_GEOGPOINT(28.9942, 41.0445), 4200, TRUE),
-  ('SH-IST-005', 'Uskudar Meydani Acik Alan', 'Uskudar', ST_GEOGPOINT(29.0155, 41.0260), 2200, FALSE);
-
--- Synthetic sample vehicles
-INSERT INTO `evac_dispatch.evac_vehicles` (vehicle_id, plate, status, location, seat_capacity, wheelchair_accessible)
-VALUES
-  ('drv-1', '34 TKS 101', 'DURAKTAYIM', ST_GEOGPOINT(28.9850, 41.0369), 4, FALSE),
-  ('drv-2', '34 TKS 102', 'BOS', ST_GEOGPOINT(29.0292, 40.9901), 4, TRUE),
-  ('drv-3', '34 TKS 103', 'BOS', ST_GEOGPOINT(29.0077, 41.0422), 6, TRUE);
+  ('SH-IST-001', 'Taksim Gezi Parkı Toplanma Alanı', 'Beyoğlu', 'europe', ST_GEOGPOINT(28.9870, 41.0383), 3500, TRUE),
+  ('SH-IST-002', 'Kadıköy Yoğurtçu Parkı Toplanma Alanı', 'Kadıköy', 'anatolia', ST_GEOGPOINT(29.0372, 40.9855), 2800, TRUE),
+  ('SH-IST-003', 'Beşiktaş Abbasağa Parkı Toplanma Alanı', 'Beşiktaş', 'europe', ST_GEOGPOINT(29.0079, 41.0468), 1900, TRUE),
+  ('SH-IST-004', 'Maçka Demokrasi Parkı Toplanma Alanı', 'Şişli', 'europe', ST_GEOGPOINT(28.9942, 41.0445), 4200, TRUE),
+  ('SH-IST-005', 'Üsküdar Meydanı Açık Alan', 'Üsküdar', 'anatolia', ST_GEOGPOINT(29.0155, 41.0260), 2200, FALSE),
+  ('SH-IST-006', 'Üsküdar Fethi Paşa Korusu Toplanma Alanı', 'Üsküdar', 'anatolia', ST_GEOGPOINT(29.0248, 41.0312), 2400, TRUE),
+  ('SH-IST-007', 'Gülhane Parkı Toplanma Alanı', 'Fatih', 'europe', ST_GEOGPOINT(28.9815, 41.0128), 5200, TRUE),
+  ('SH-IST-008', 'Yıldız Parkı Toplanma Alanı', 'Beşiktaş', 'europe', ST_GEOGPOINT(29.0150, 41.0489), 6500, TRUE),
+  ('SH-IST-009', 'Bebek Parkı Toplanma Alanı', 'Beşiktaş', 'europe', ST_GEOGPOINT(29.0439, 41.0764), 1600, TRUE),
+  ('SH-IST-010', 'Göztepe 60. Yıl Parkı Toplanma Alanı', 'Kadıköy', 'anatolia', ST_GEOGPOINT(29.0598, 40.9682), 4800, TRUE),
+  ('SH-IST-011', 'Fenerbahçe Parkı Toplanma Alanı', 'Kadıköy', 'anatolia', ST_GEOGPOINT(29.0358, 40.9680), 4100, TRUE),
+  ('SH-IST-012', 'Nakkaştepe Millet Bahçesi Toplanma Alanı', 'Üsküdar', 'anatolia', ST_GEOGPOINT(29.0422, 41.0332), 3600, TRUE);
