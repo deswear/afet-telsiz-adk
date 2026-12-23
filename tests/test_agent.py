@@ -128,6 +128,20 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 eval_data = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(eval_data["total"], 15)
                 self.assertEqual(eval_data["p1_recall"], 1.0)
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/agent-manifest.json", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), "*")
+                manifest = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(manifest["networks"][0]["name"], "afet-telsiz-evac")
+                self.assertEqual(manifest["networks"][0]["front_man"], "evac_triage_agent")
+                self.assertEqual(manifest["networks"][0]["hocon"], "/networks/evac-dispatch.network.json")
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/networks/evac-dispatch.network.json", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), "*")
+                net = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(len(net["tools"]), 3)
         finally:
             srv.shutdown()
             srv.server_close()

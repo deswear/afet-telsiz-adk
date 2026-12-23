@@ -1,0 +1,28 @@
+{
+  "profile": "worldwide-agentic-web/mvp-0.3",
+  "site_name": "AfetTelsiz / EvacDispatch ADK",
+  "site_url": "https://afet-telsiz-adk-382722681382.europe-west1.run.app",
+  "networks": [
+    {
+      "name": "afet-telsiz-evac",
+      "front_man": "evac_triage_agent",
+      "hocon": "/networks/evac-dispatch.network.json",
+      "description": "Multi-agent disaster evacuation triage, GIS shelter routing, and nearest-vehicle dispatch bridge."
+    }
+  ],
+  "llm_router": {
+    "mode": "byok-optional",
+    "default_provider": "generativelanguage.googleapis.com",
+    "default_model": "gemini-2.5-flash",
+    "offline_deterministic_fallback": true
+  },
+  "allowed_peers": {
+    "taksi_telsiz": "https://taksi-telsiz-382722681382.europe-west1.run.app"
+  },
+  "peer_policy": {
+    "allowed_origins": [
+      "https://taksi-telsiz-382722681382.europe-west1.run.app"
+    ],
+    "require_user_consent": true
+  }
+}

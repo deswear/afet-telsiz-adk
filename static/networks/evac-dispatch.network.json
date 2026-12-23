@@ -1,0 +1,78 @@
+{
+  "network_name": "afet-telsiz-evac",
+  "spec": "worldwide-agentic-web/mvp-0.3",
+  "front_man": "evac_triage_agent",
+  "description": "Three-agent disaster evacuation triage, GIS shelter selection, and dry-run dispatch workflow with offline Haversine fallback.",
+  "commondefs": {
+    "llm_config": {
+      "model_name": "gemini-2.5-flash",
+      "provider": "generativelanguage.googleapis.com",
+      "byok_optional": true,
+      "deterministic_fallback": true
+    }
+  },
+  "tools": [
+    {
+      "name": "evac_triage_agent",
+      "instructions": "Classify incoming TR/EN emergency evacuation reports into P1_LIFE_THREAT, P2_VULNERABLE_EVAC, or P3_GENERAL_EVAC. Extract passenger count, accessibility requirement, and coordinates.",
+      "tools": ["evac_shelter_agent"],
+      "function": {
+        "description": "Triage an emergency report and route it to shelter lookup.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "report_text": { "type": "string" },
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          },
+          "required": ["report_text"]
+        }
+      }
+    },
+    {
+      "name": "evac_shelter_agent",
+      "instructions": "Rank nearest assembly shelters matching capacity and accessibility constraints via BigQuery GIS ST_DISTANCE or offline Haversine fallback.",
+      "tools": ["evac_dispatch_agent"],
+      "function": {
+        "description": "Select the nearest eligible assembly shelter.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "min_capacity": { "type": "integer" },
+            "require_accessible": { "type": "boolean" }
+          },
+          "required": ["lat", "lng"]
+        }
+      }
+    },
+    {
+      "name": "evac_dispatch_agent",
+      "instructions": "Build nearest-vehicle dispatch and optional SOS payloads for peer TaksiTelsiz dispatch endpoint. Live dispatch requires explicit operator token and consent (dry_run=true by default).",
+      "peer_url": "https://taksi-telsiz-382722681382.europe-west1.run.app",
+      "tools": [],
+      "function": {
+        "description": "Prepare a dispatch payload for TaksiTelsiz.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "priority": { "type": "string" },
+            "shelter_id": { "type": "string" },
+            "dry_run": { "type": "boolean", "default": true }
+          },
+          "required": ["priority", "shelter_id"]
+        }
+      }
+    }
+  ],
+  "catalog": {
+    "shelters": [
+      { "shelter_id": "SH-IST-001", "name": "Taksim Gezi Parki Toplanma Alani", "district": "Beyoglu", "lat": 41.0383, "lng": 28.9870, "capacity": 3500, "accessible": true },
+      { "shelter_id": "SH-IST-002", "name": "Kadikoy Yogurtcu Parki Toplanma Alani", "district": "Kadikoy", "lat": 40.9855, "lng": 29.0372, "capacity": 2800, "accessible": true },
+      { "shelter_id": "SH-IST-003", "name": "Besiktas Abbasaga Parki Toplanma Alani", "district": "Besiktas", "lat": 41.0468, "lng": 29.0079, "capacity": 1900, "accessible": true },
+      { "shelter_id": "SH-IST-004", "name": "Macka Demokrasi Parki Toplanma Alani", "district": "Sisli", "lat": 41.0445, "lng": 28.9942, "capacity": 4200, "accessible": true },
+      { "shelter_id": "SH-IST-005", "name": "Uskudar Meydani Acik Alan", "district": "Uskudar", "lat": 41.0260, "lng": 29.0155, "capacity": 2200, "accessible": false }
+    ]
+  }
+}

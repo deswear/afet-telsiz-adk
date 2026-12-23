@@ -91,19 +91,29 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
 
-    def _send_bytes(self, status: int, content_type: str, body: bytes) -> None:
+    def _send_bytes(self, status: int, content_type: str, body: bytes, cors_open: bool = False) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "no-referrer")
+        if cors_open:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header(
             "Content-Security-Policy",
             "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self';",
         )
         self.end_headers()
         self.wfile.write(body)
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        path = self.path.split("?", 1)[0]
+        if path in ("/agent-manifest.json", "/.well-known/agent-manifest.json", "/networks/evac-dispatch.network.json"):
+            return self._send_bytes(204, "text/plain; charset=utf-8", b"", cors_open=True)
+        return self._send_json(404, {"error": "Not found"})
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         self._send_bytes(status, "application/json; charset=utf-8", json.dumps(payload, ensure_ascii=False).encode("utf-8"))
@@ -125,6 +135,14 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
             )
         if path == "/api/eval":
             return self._send_json(200, run_benchmark())
+        if path in ("/agent-manifest.json", "/.well-known/agent-manifest.json"):
+            manifest_file = STATIC_DIR / "agent-manifest.json"
+            if manifest_file.is_file():
+                return self._send_bytes(200, "application/json; charset=utf-8", manifest_file.read_bytes(), cors_open=True)
+        if path == "/networks/evac-dispatch.network.json":
+            net_file = STATIC_DIR / "networks" / "evac-dispatch.network.json"
+            if net_file.is_file():
+                return self._send_bytes(200, "application/json; charset=utf-8", net_file.read_bytes(), cors_open=True)
         if path in ("/", "/index.html"):
             index_file = STATIC_DIR / "index.html"
             if index_file.is_file():
