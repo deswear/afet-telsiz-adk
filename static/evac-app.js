@@ -440,9 +440,14 @@ class EvacPageController {
 
     const routesLayer = this._svgEl("g", {});
     const labelsLayer = this._svgEl("g", {});
+    const shortShelterId = (id) => {
+      const s = String(id || "");
+      if (s.startsWith("AFAD-34-")) return `AFAD-${s.slice(-4)}`;
+      return s.replace("SH-IST-", "#");
+    };
 
     // Alternative shelters (lines + markers + collision-aware labels)
-    alternatives.forEach((s) => {
+    alternatives.forEach((s, idx) => {
       const sp = project(s.lat, s.lng);
       occupied.push({ x: sp.x, y: sp.y });
       routesLayer.appendChild(this._svgEl("line", { x1: inc.x, y1: inc.y, x2: sp.x, y2: sp.y, stroke: "#94a3b8", "stroke-width": 1, "stroke-dasharray": "3 3" }));
@@ -450,15 +455,15 @@ class EvacPageController {
 
       const anchor = sp.x > W - 102 ? "end" : "start";
       let lx = clampX(anchor === "end" ? sp.x - 8 : sp.x + 8, anchor);
-      let ly = clampY(sp.y + 3);
+      let ly = clampY(sp.y + (idx === 0 ? 12 : -7));
       for (const o of occupied) {
-        if (o.x !== sp.x && Math.abs(o.x - lx) < 62 && Math.abs(o.y - ly) < 15) {
-          ly = clampY(sp.y < H / 2 ? sp.y + 15 : sp.y - 10);
+        if (Math.abs(o.x - lx) < 70 && Math.abs(o.y - ly) < 14) {
+          ly = clampY(sp.y < H / 2 ? ly + 15 : ly - 15);
         }
       }
       occupied.push({ x: lx, y: ly });
-      const shortTxt = s.shelter_id.replace("SH-IST-", "#") + " " + s.distance_km + " km" + (s.accessible ? " [A]" : "");
-      labelsLayer.appendChild(this._haloText(lx, ly, shortTxt, { fill: "#475569", size: 8.2, weight: 500, anchor }));
+      const shortTxt = shortShelterId(s.shelter_id) + " " + s.distance_km + " km" + (s.accessible ? " [A]" : "");
+      labelsLayer.appendChild(this._haloText(lx, ly, shortTxt, { fill: "#475569", size: 8.1, weight: 500, anchor }));
     });
 
     // Selected route + collision-free incident/shelter labels
@@ -470,7 +475,7 @@ class EvacPageController {
       routesLayer.appendChild(this._svgEl("circle", { cx: sel.x, cy: sel.y, r: 9.5, fill: "rgba(21,128,61,0.16)", stroke: "#15803d", "stroke-width": 1.5 }));
       routesLayer.appendChild(this._svgEl("circle", { cx: sel.x, cy: sel.y, r: 4.8, fill: "#15803d", stroke: "#ffffff", "stroke-width": 1.2 }));
 
-      const selText = selected.shelter_id.replace("SH-IST-", "#") + (selected.accessible ? " [A]" : "");
+      const selText = shortShelterId(selected.shelter_id) + (selected.accessible ? " [A]" : "");
       const incText = triage.priority.split("_")[0] + " (" + triage.people_count + ")";
       const distText = selected.distance_km + " km";
 
@@ -480,14 +485,18 @@ class EvacPageController {
         const incX = clampX(incAnchor === "end" ? inc.x - 13 : inc.x + 13, incAnchor);
         const incY = clampY(inc.y - 6);
         const selAnchor = sel.x > W - 82 ? "end" : "start";
-        const selX = clampX(selAnchor === "end" ? sel.x - 13 : sel.x + 13, selAnchor);
-        const selY = clampY(sel.y + 15);
+        let selX = clampX(selAnchor === "end" ? sel.x - 13 : sel.x + 13, selAnchor);
+        let selY = clampY(sel.y + 18);
+        if (occupied.some((o) => Math.abs(o.x - selX) < 58 && Math.abs(o.y - selY) < 13)) {
+          selX = clampX(sel.x - 12, "end");
+          selY = clampY(sel.y + 17);
+        }
         const midX = clampX((inc.x + sel.x) / 2, "middle");
         const midY = clampY(Math.min(inc.y, sel.y) - 18);
 
         occupied.push({ x: midX, y: midY }, { x: selX, y: selY }, { x: incX, y: incY });
         labelsLayer.appendChild(this._haloText(midX, midY, distText, { fill: "#15803d", size: 9.2, weight: 700, anchor: "middle" }));
-        labelsLayer.appendChild(this._haloText(selX, selY, selText, { fill: "#111827", size: 8.8, weight: 700, anchor: selAnchor }));
+        labelsLayer.appendChild(this._haloText(selX, selY, selText, { fill: "#111827", size: 8.8, weight: 700, anchor: selX < sel.x ? "end" : selAnchor }));
         labelsLayer.appendChild(this._haloText(incX, incY, incText, { fill: incColor, size: 8.8, weight: 700, anchor: incAnchor }));
       } else {
         // Separated pins: edge-safe anchors + perpendicular midpoint distance label
