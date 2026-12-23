@@ -248,15 +248,20 @@ class EvacPageController {
     const modeMetaLine = this._el("modeMetaLine");
     const bq = Boolean(this.healthInfo && this.healthInfo.bigqueryConfigured);
     const live = Boolean(this.healthInfo && this.healthInfo.liveDispatchEnabled);
+    const catalogCount =
+      (this.lastResult && this.lastResult.shelter_catalog_count) ||
+      (this.healthInfo && this.healthInfo.shelterCatalogCount) ||
+      SHELTER_CATALOG.length;
+    const countLabel = Number(catalogCount).toLocaleString(this.lang === "tr" ? "tr-TR" : "en-US");
     if (modeMetaLine) {
       if (this.lang === "tr") {
         modeMetaLine.textContent =
           "Mod: " + (live ? "Canlı sevk yetkili" : "Dry-run simülasyon (canlı sevk kilitli)") +
-          " · Mesafe: " + (bq ? "BigQuery ST_DISTANCE" : "Çevrimdışı Haversine yedek");
+          " · Mesafe: " + (bq ? `BigQuery ST_DISTANCE (${countLabel} AFAD İstanbul alanı)` : "Çevrimdışı Haversine yedek");
       } else {
         modeMetaLine.textContent =
           "Mode: " + (live ? "Live dispatch enabled" : "Dry-run simulation (live dispatch locked)") +
-          " · Distance: " + (bq ? "BigQuery ST_DISTANCE" : "Offline Haversine fallback");
+          " · Distance: " + (bq ? `BigQuery ST_DISTANCE (${countLabel} AFAD Istanbul sites)` : "Offline Haversine fallback");
       }
     }
     const sqlTitleEl = typeof document !== "undefined" ? document.querySelector('[data-i18n="sqlTitle"]') : null;
@@ -264,11 +269,11 @@ class EvacPageController {
       const liveBq = bq || (this.lastResult && this.lastResult.shelter_source === "bigquery");
       if (this.lang === "tr") {
         sqlTitleEl.textContent = liveBq
-          ? "Aktif BigQuery GIS SQL (ST_DISTANCE · EU canlı)"
+          ? `Aktif BigQuery GIS SQL (ST_DISTANCE · EU canlı · ${countLabel} satır)`
           : "Referans BigQuery GIS SQL (canlı yol: Çevrimdışı Haversine yedek)";
       } else {
         sqlTitleEl.textContent = liveBq
-          ? "Active BigQuery GIS SQL (ST_DISTANCE · EU live)"
+          ? `Active BigQuery GIS SQL (ST_DISTANCE · EU live · ${countLabel} rows)`
           : "Reference BigQuery GIS SQL (live path: Offline Haversine fallback)";
       }
     }
@@ -557,7 +562,9 @@ class EvacPageController {
     evacMap.appendChild(hud);
 
     if (distanceMethodLine) {
-      const methodText = data.shelter_source === "bigquery" ? "BigQuery ST_DISTANCE" : "Offline Haversine fallback";
+      const catalogCount = data.shelter_catalog_count || (this.healthInfo && this.healthInfo.shelterCatalogCount) || SHELTER_CATALOG.length;
+      const countLabel = Number(catalogCount).toLocaleString(this.lang === "tr" ? "tr-TR" : "en-US");
+      const methodText = data.shelter_source === "bigquery" ? `BigQuery ST_DISTANCE · ${countLabel} sites` : "Offline Haversine fallback";
       distanceMethodLine.textContent = (this.lang === "tr" ? "Yöntem: " : "Method: ") + methodText;
     }
   }

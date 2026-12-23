@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from agent import dispatch_evacuation, get_bigquery_client, query_nearest_shelters, triage_emergency_report
+from agent import dispatch_evacuation, get_bigquery_client, get_shelter_catalog_count, query_nearest_shelters, triage_emergency_report
 from eval_benchmark import run_benchmark
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -114,6 +114,7 @@ def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float 
     return {
         "triage": triage,
         "shelter_source": shelter_lookup["source"],
+        "shelter_catalog_count": shelter_lookup.get("catalog_count", 0),
         "selected_shelter": selected,
         "alternative_shelters": shelters[1:],
         "bigquery_sql": _mask_bigquery_project(shelter_lookup["query"]),
@@ -173,6 +174,7 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
         if path == "/health":
             bq_configured = bool(os.environ.get("BQ_PROJECT_ID", "").strip())
             live_token_set = bool(os.environ.get("AFET_LIVE_DISPATCH_TOKEN", "").strip())
+            catalog_count = get_shelter_catalog_count(get_bigquery_client()) if bq_configured else 12
             return self._send_json(
                 200,
                 {
@@ -180,6 +182,8 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
                     "service": "afet-telsiz-adk",
                     "bigqueryConfigured": bq_configured,
                     "distanceEngine": "bigquery-st-distance" if bq_configured else "offline-haversine-fallback",
+                    "shelterCatalogCount": catalog_count,
+                    "datasetAttribution": "AFAD Istanbul Open Data (himmetaga/turkiye-afet-haritasi, MIT; capacity=floor(areaSqM/2.5)) + 12 accessibility-verified parks",
                     "liveDispatchEnabled": live_token_set,
                 },
             )

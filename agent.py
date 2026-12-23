@@ -149,6 +149,28 @@ DISTRICT_COORDS: dict[str, tuple[float, float]] = {
     "maçka": (41.0445, 28.9942),
     "uskudar": (41.0265, 29.0152),
     "üsküdar": (41.0265, 29.0152),
+    "fatih": (41.0186, 28.9497),
+    "bakirkoy": (40.9819, 28.8772),
+    "bakırköy": (40.9819, 28.8772),
+    "sariyer": (41.1669, 29.0574),
+    "sarıyer": (41.1669, 29.0574),
+    "kartal": (40.8889, 29.1856),
+    "maltepe": (40.9357, 29.1551),
+    "pendik": (40.8794, 29.2581),
+    "atasehir": (40.9923, 29.1244),
+    "ataşehir": (40.9923, 29.1244),
+    "umraniye": (41.0164, 29.1248),
+    "ümraniye": (41.0164, 29.1248),
+    "beykoz": (41.1325, 29.0922),
+    "avcilar": (40.9792, 28.7214),
+    "avcılar": (40.9792, 28.7214),
+    "zeytinburnu": (40.9944, 28.9044),
+    "kucukcekmece": (41.0005, 28.7805),
+    "küçükçekmece": (41.0005, 28.7805),
+    "eyupsultan": (41.0478, 28.9336),
+    "eyüpsultan": (41.0478, 28.9336),
+    "bahcelievler": (40.9975, 28.8506),
+    "bahçelievler": (40.9975, 28.8506),
 }
 
 P1_KEYWORDS = re.compile(
@@ -262,6 +284,26 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
 
 
 _BQ_CLIENT_CACHE: dict[str, Any] = {"project_id": None, "client": None}
+_BQ_COUNT_CACHE: dict[str, int] = {}
+
+
+def get_shelter_catalog_count(bq_client: Any = None, dataset_fqn: str | None = None) -> int:
+    """Return total shelter row count in BigQuery (cached per dataset FQN) or offline catalog size."""
+    project_id = os.environ.get("BQ_PROJECT_ID", "").strip()
+    if bq_client is None or not project_id:
+        return len(SAMPLE_SHELTERS)
+    fqn = dataset_fqn or f"{project_id}.evac_dispatch.evac_shelters"
+    if fqn in _BQ_COUNT_CACHE:
+        return _BQ_COUNT_CACHE[fqn]
+    try:
+        rows = list(bq_client.query(f"SELECT COUNT(*) AS cnt FROM `{fqn}`").result())
+        cnt = int(dict(rows[0])["cnt"]) if rows else len(SAMPLE_SHELTERS)
+        if cnt > 0:
+            _BQ_COUNT_CACHE[fqn] = cnt
+            return cnt
+    except Exception:
+        pass
+    return len(SAMPLE_SHELTERS)
 
 
 def get_bigquery_client() -> Any:
@@ -336,12 +378,14 @@ def query_nearest_shelters(
             rows = [dict(row) for row in bq_client.query(sql, job_config=job_config).result()]
             return {
                 "source": "bigquery",
+                "catalog_count": get_shelter_catalog_count(bq_client=bq_client, dataset_fqn=fqn),
                 "query": sql,
                 "shelters": rows,
             }
         except Exception as exc:
             return {
                 "source": "offline-fallback",
+                "catalog_count": len(SAMPLE_SHELTERS),
                 "fallback_reason": str(exc),
                 "query": sql,
                 "shelters": _rank_offline_shelters(lat, lng, min_capacity, require_accessible, limit),
@@ -349,21 +393,52 @@ def query_nearest_shelters(
 
     return {
         "source": "offline-fallback",
+        "catalog_count": len(SAMPLE_SHELTERS),
         "query": sql,
         "shelters": _rank_offline_shelters(lat, lng, min_capacity, require_accessible, limit),
     }
 
 
+_ANATOLIA_DISTRICTS = {
+    "adalar",
+    "atasehir",
+    "ataşehir",
+    "beykoz",
+    "cekmekoy",
+    "çekmeköy",
+    "kadikoy",
+    "kadıköy",
+    "kartal",
+    "maltepe",
+    "pendik",
+    "sancaktepe",
+    "sultanbeyli",
+    "sile",
+    "şile",
+    "tuzla",
+    "umraniye",
+    "ümraniye",
+    "uskudar",
+    "üsküdar",
+}
+
 _BOSPHORUS_CENTERLINE = [
+    (40.900, 28.950),
     (40.990, 29.005),
     (41.020, 29.009),
     (41.045, 29.026),
     (41.070, 29.050),
+    (41.120, 29.073),
+    (41.170, 29.095),
+    (41.225, 29.120),
 ]
 
 
-def _bosphorus_side(lat: float, lng: float) -> str:
-    """Classify a central Istanbul coordinate as 'anatolia' or 'europe' relative to the Bosphorus."""
+def _bosphorus_side(lat: float, lng: float, district: str = "") -> str:
+    """Classify an Istanbul coordinate/district as 'anatolia' or 'europe' relative to the Bosphorus."""
+    dn = district.strip().lower()
+    if dn in _ANATOLIA_DISTRICTS:
+        return "anatolia"
     pts = _BOSPHORUS_CENTERLINE
     if lat <= pts[0][0]:
         border_lng = pts[0][1]

@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 
 from agent import (
+    _bosphorus_side,
     build_bigquery_shelter_query,
     dispatch_evacuation,
     query_nearest_shelters,
@@ -55,8 +56,21 @@ class AfetTelsizAdkTests(unittest.TestCase):
         from unittest.mock import patch
 
         class _FakeJob:
+            def __init__(self, rows):
+                self._rows = rows
+
             def result(self):
-                return [{
+                return self._rows
+
+        class _FakeBqClient:
+            def __init__(self):
+                self.last_sql = ""
+
+            def query(self, sql, job_config=None):
+                if "COUNT(*)" in sql:
+                    return _FakeJob([{"cnt": 3136}])
+                self.last_sql = sql
+                return _FakeJob([{
                     "shelter_id": "SH-IST-006",
                     "name": "Üsküdar Fethi Paşa Korusu Toplanma Alanı",
                     "district": "Üsküdar",
@@ -67,15 +81,7 @@ class AfetTelsizAdkTests(unittest.TestCase):
                     "capacity": 2400,
                     "accessible": True,
                     "distance_km": 0.96,
-                }]
-
-        class _FakeBqClient:
-            def __init__(self):
-                self.last_sql = ""
-
-            def query(self, sql, job_config=None):
-                self.last_sql = sql
-                return _FakeJob()
+                }])
 
         fake_bq_mod = types.SimpleNamespace(
             QueryJobConfig=lambda query_parameters=None: {"params": query_parameters},
@@ -88,8 +94,15 @@ class AfetTelsizAdkTests(unittest.TestCase):
             with patch.dict(sys.modules, {"google": fake_google, "google.cloud": fake_google_cloud, "google.cloud.bigquery": fake_bq_mod}):
                 res = query_nearest_shelters(41.0265, 29.0152, min_capacity=2, require_accessible=True, limit=3, bq_client=fake_client)
         self.assertEqual(res["source"], "bigquery")
+        self.assertEqual(res["catalog_count"], 3136)
         self.assertEqual(res["shelters"][0]["shelter_id"], "SH-IST-006")
         self.assertIn("@incident_side", fake_client.last_sql)
+
+    def test_expanded_bosphorus_side_outer_districts(self) -> None:
+        self.assertEqual(_bosphorus_side(41.1669, 29.0574, "Sarıyer"), "europe")
+        self.assertEqual(_bosphorus_side(41.1325, 29.0922, "Beykoz"), "anatolia")
+        self.assertEqual(_bosphorus_side(40.8889, 29.1856, "Kartal"), "anatolia")
+        self.assertEqual(_bosphorus_side(40.9819, 28.8772, "Bakırköy"), "europe")
 
     def test_offline_haversine_shelter_ranking_respects_accessibility(self) -> None:
         # Coordinates right on Uskudar non-accessible shelter
@@ -144,6 +157,8 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 self.assertTrue(health["ok"])
                 self.assertEqual(health["service"], "afet-telsiz-adk")
                 self.assertIn("distanceEngine", health)
+                self.assertEqual(health["shelterCatalogCount"], 12)
+                self.assertIn("datasetAttribution", health)
                 self.assertFalse(health["liveDispatchEnabled"])
 
             # Read-only GET triage (prevents pre-consent POST warning in Stage-1 P4 check)
