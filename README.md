@@ -22,9 +22,9 @@ flowchart LR
 
 ## Verified Benchmark & Tests
 
-- Unit tests: **8/8 passed** (`tests/test_agent.py`, including fail-closed `403` check on unauthorized `dry_run=false`)
-- 15-scenario TR/EN evaluation (`eval_benchmark.py`):
-  - Priority accuracy: **100.0%** (15/15)
+- Unit tests: **18/18 passed** (`tests/test_agent.py`, including fail-closed `403` check on unauthorized `dry_run=false`)
+- 24-scenario TR/EN evaluation (`eval_benchmark.py`), a hand-written fixture run on the offline 12-park list, not a measure of real-world accuracy:
+  - Priority accuracy: **100.0%** (24/24)
   - P1 life-threat recall: **100.0%**
   - Accessibility compliance: **100.0%**
   - Latency: **avg 0.104 ms / p95 0.211 ms** (offline Haversine path)
@@ -37,7 +37,7 @@ python -B eval_benchmark.py
 python -B server.py
 ```
 
-Open `http://127.0.0.1:8780` to use the bilingual (`EN | TR`) console with the live inline SVG shelter map, 15-scenario eval table, and technical trace.
+Open `http://127.0.0.1:8780` to use the bilingual (`EN | TR`) console with the live inline SVG shelter map, 24-scenario eval table, and technical trace.
 
 ## Environment Variables (Cloud Run)
 

@@ -2,7 +2,7 @@
 import { EvacApp } from "./evac-app.js";
 
 export class AssistantMount {
-  static GREETING = "I can triage Turkish or English disaster reports, rank the nearest accessible Istanbul assembly shelters, run the 15-scenario safety evaluation, and record a confirmed dry-run dispatch plan.";
+  static GREETING = "I can triage Turkish or English disaster reports, rank the nearest accessible Istanbul assembly shelters, run the 24-scenario safety evaluation, and record a confirmed dry-run dispatch plan.";
 
   static DIALOGS = {
     confirm_dispatch_plan: {

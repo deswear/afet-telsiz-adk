@@ -133,60 +133,96 @@ SAMPLE_SHELTERS: list[dict[str, Any]] = [
     },
 ]
 
+# Approximate centre of each of Istanbul's 39 districts, plus well-known neighbourhoods.
+# Keys are ASCII-folded (see _fold), so "Kadıköy", "KADIKÖY" and "Kadikoy" all match "kadikoy".
 DISTRICT_COORDS: dict[str, tuple[float, float]] = {
     "taksim": (41.0369, 28.9850),
-    "beyoglu": (41.0369, 28.9850),
-    "beyoğlu": (41.0369, 28.9850),
     "istiklal": (41.0339, 28.9784),
     "galata": (41.0256, 28.9741),
-    "kadikoy": (40.9901, 29.0292),
-    "kadıköy": (40.9901, 29.0292),
-    "besiktas": (41.0422, 29.0077),
-    "beşiktaş": (41.0422, 29.0077),
-    "sisli": (41.0602, 28.9877),
-    "şişli": (41.0602, 28.9877),
     "macka": (41.0445, 28.9942),
-    "maçka": (41.0445, 28.9942),
-    "uskudar": (41.0265, 29.0152),
-    "üsküdar": (41.0265, 29.0152),
-    "fatih": (41.0186, 28.9497),
+    "adalar": (40.8745, 29.1290),
+    "arnavutkoy": (41.1850, 28.7400),
+    "atasehir": (40.9923, 29.1244),
+    "avcilar": (40.9792, 28.7214),
+    "bagcilar": (41.0390, 28.8567),
+    "bahcelievler": (40.9975, 28.8506),
     "bakirkoy": (40.9819, 28.8772),
-    "bakırköy": (40.9819, 28.8772),
-    "sariyer": (41.1669, 29.0574),
-    "sarıyer": (41.1669, 29.0574),
+    "basaksehir": (41.0930, 28.8020),
+    "bayrampasa": (41.0460, 28.9110),
+    "besiktas": (41.0422, 29.0077),
+    "beykoz": (41.1325, 29.0922),
+    "beylikduzu": (41.0010, 28.6410),
+    "beyoglu": (41.0369, 28.9850),
+    "buyukcekmece": (41.0200, 28.5850),
+    "catalca": (41.1430, 28.4610),
+    "cekmekoy": (41.0330, 29.1780),
+    "esenler": (41.0435, 28.8760),
+    "esenyurt": (41.0340, 28.6800),
+    "eyupsultan": (41.0478, 28.9336),
+    "fatih": (41.0186, 28.9497),
+    "gaziosmanpasa": (41.0580, 28.9120),
+    "gungoren": (41.0220, 28.8760),
+    "kadikoy": (40.9901, 29.0292),
+    "kagithane": (41.0810, 28.9730),
     "kartal": (40.8889, 29.1856),
+    "kucukcekmece": (41.0005, 28.7805),
     "maltepe": (40.9357, 29.1551),
     "pendik": (40.8794, 29.2581),
-    "atasehir": (40.9923, 29.1244),
-    "ataşehir": (40.9923, 29.1244),
+    "sancaktepe": (41.0020, 29.2310),
+    "sariyer": (41.1669, 29.0574),
+    "silivri": (41.0740, 28.2480),
+    "sile": (41.1760, 29.6130),
+    "sisli": (41.0602, 28.9877),
+    "sultanbeyli": (40.9610, 29.2700),
+    "sultangazi": (41.1060, 28.8680),
+    "tuzla": (40.8160, 29.3030),
     "umraniye": (41.0164, 29.1248),
-    "ümraniye": (41.0164, 29.1248),
-    "beykoz": (41.1325, 29.0922),
-    "avcilar": (40.9792, 28.7214),
-    "avcılar": (40.9792, 28.7214),
+    "uskudar": (41.0265, 29.0152),
     "zeytinburnu": (40.9944, 28.9044),
-    "kucukcekmece": (41.0005, 28.7805),
-    "küçükçekmece": (41.0005, 28.7805),
-    "eyupsultan": (41.0478, 28.9336),
-    "eyüpsultan": (41.0478, 28.9336),
-    "bahcelievler": (40.9975, 28.8506),
-    "bahçelievler": (40.9975, 28.8506),
 }
 
+_FOLD_TABLE = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛI’", "cgiosuaiucgiosuaiui'")
+
+
+def _fold(text: str) -> str:
+    """Lowercase and strip Turkish diacritics so one ASCII pattern covers every spelling."""
+    return text.translate(_FOLD_TABLE).lower()
+
+
+# A district name may carry a Turkish case ending ("Kartal'da", "Tuzladaki"), but must not match
+# inside an unrelated word ("silecek" is not Şile).
+_DISTRICT_RE = re.compile(
+    r"\b(" + "|".join(DISTRICT_COORDS) + r")"
+    r"(?:'?(?:[dt][ae](?:n|ki(?:ler)?)?|y?[aeiu]|n?[iu]n|l[iu](?:y[iu]m|y[iu]z)?))?\b"
+)
+
+# All patterns below run on _fold()ed text. Turkish nouns keep their stem and take suffixes
+# ("enkaz" -> "enkazin", "yarali" -> "yaralilar"), so stems are matched with \w*.
 P1_KEYWORDS = re.compile(
-    r"\b(enkaz|g[öo][çc]ük|yaral[ıi]|kanama|nefes|mahsur|yang[ıi]n|ambulans|hayati|"
-    r"kaza|kalp|trapped|collapsed|bleeding|unconscious|injured|fire|life[- ]?threat|critical)\b",
-    re.IGNORECASE,
+    r"\b(?:enkaz\w*|gocu[kg]\w*|yarali\w*|yaralan\w*|kanama\w*|kaniyor|nefes\w*|mahsur\w*|yangin\w*|"
+    r"ambulans\w*|hayati|kaza(?:da|dan|si|sinda|sindan|lar|larda|ya|yi|zede\w*)?|kalp|kalb\w*|yikil\w*|"
+    r"(?:bina|ev|apartman|duvar|cati|tavan|kopru)\w*\s+(?:\w+\s+)?coktu\w*|cokme|coken|cokmus|"
+    r"trapped|collaps\w*|bleeding|unconscious|injur\w*|wounded|fires?|burning|rubble|debris|buried|crushed|"
+    r"heart attack|life[- ]?threat\w*|critical)\b"
+)
+# "çöktü" (collapsed) and "çoktu" (there were many) fold to the same ASCII, so check the original spelling.
+_COLLAPSE_TR_RE = re.compile(r"\bçök\w*", re.IGNORECASE)
+# Only a threat word that is itself negated is dropped. Missing help ("no ambulance", "no fire truck")
+# is not a negated threat, and any other threat in the report still makes it P1.
+_NEGATED_THREAT_RE = re.compile(
+    r"\b(?:no|not|without)\s+(?:any\s+|a\s+|one\s+(?:is\s+|was\s+)?)?"
+    r"(?:fires?(?!\s*(?:truck|engine|brigade|fighter|department|crew|service|team|escape|exit|extinguisher))|"
+    r"injur(?:y|ies|ed)|wounded|bleeding|trapped)\b"
+    r"|\b(?:yarali|yangin|kanama|enkaz|gocuk)\s+yok\b(?!\s+mu)"
 )
 P2_KEYWORDS = re.compile(
-    r"\b(engelli|ya[şs]l[ıi]|tekerlekli|hamile|bebek|[çc]ocuk|kronik|hasta|"
-    r"elderly|disabled|wheelchair|pregnant|infant|child|vulnerable|mobility)\b",
-    re.IGNORECASE,
+    r"\b(?:engelli\w*|yasli\w*|tekerlekli|hamile\w*|bebek\w*|cocu[kg]\w*|kronik|hasta(?!ne)\w*|"
+    r"elderly|disabled|wheelchairs?|pregnant|infants?|child(?:ren)?|vulnerable|mobility)\b"
 )
 COORD_PAIR_RE = re.compile(r"\b(-?\d{1,2}\.\d{3,8})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,8})\b")
 PEOPLE_COUNT_RE = re.compile(
-    r"\b(\d{1,3})\s*(?:ki[şs]i(?:lik)?|vatanda[şs]|yaral[ıi]|aile|engelli|ya[şs]l[ıi]|hamile|bebek|[çc]ocuk|hasta|people|persons|adults|children)\b",
-    re.IGNORECASE,
+    r"\b(\d{1,3})\s*(?:(?:kisi|vatandas|yarali|aile|engelli|yasli|hamile|bebek|cocu[kg]|hasta(?!ne))\w*|"
+    r"people|persons?|adults?|child(?:ren)?)\b"
 )
 
 DEFAULT_STATION_COORDS = (41.0369, 28.9850)
@@ -201,6 +237,7 @@ class TriageResult:
     lat: float
     lng: float
     coords_estimated: bool
+    location_recognized: bool
     raw_report: str
     summary: str
 
@@ -219,31 +256,37 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return round(r * c, 3)
 
 
-def _extract_location(report_text: str, lat: float | None = None, lng: float | None = None) -> tuple[float, float, str, bool]:
+def _extract_location(
+    report_text: str, lat: float | None = None, lng: float | None = None
+) -> tuple[float, float, str, bool, bool]:
+    """Return (lat, lng, district, coords_estimated, location_recognized)."""
+    district = _detect_district(report_text)
     if lat is not None and lng is not None:
-        return round(float(lat), 6), round(float(lng), 6), _detect_district(report_text), False
+        return round(float(lat), 6), round(float(lng), 6), district, False, True
 
     match = COORD_PAIR_RE.search(report_text)
     if match:
         parsed_lat = float(match.group(1))
         parsed_lng = float(match.group(2))
         if -90.0 <= parsed_lat <= 90.0 and -180.0 <= parsed_lng <= 180.0:
-            return round(parsed_lat, 6), round(parsed_lng, 6), _detect_district(report_text), False
+            return round(parsed_lat, 6), round(parsed_lng, 6), district, False, True
 
-    district = _detect_district(report_text)
-    if district and district in DISTRICT_COORDS:
+    if district:
         d_lat, d_lng = DISTRICT_COORDS[district]
-        return d_lat, d_lng, district, True
+        return d_lat, d_lng, district, True, True
 
-    return DEFAULT_STATION_COORDS[0], DEFAULT_STATION_COORDS[1], "taksim", True
+    # No usable location: keep a city-centre placeholder so the pipeline can answer, but flag it.
+    return DEFAULT_STATION_COORDS[0], DEFAULT_STATION_COORDS[1], "", True, False
 
 
 def _detect_district(text: str) -> str:
-    lowered = text.lower()
-    for name in DISTRICT_COORDS:
-        if name in lowered:
-            return name
-    return ""
+    match = _DISTRICT_RE.search(_fold(text))
+    return match.group(1) if match else ""
+
+
+def _is_life_threat(report_text: str) -> bool:
+    remaining = _NEGATED_THREAT_RE.sub(" ", _fold(report_text))
+    return bool(P1_KEYWORDS.search(remaining) or _COLLAPSE_TR_RE.search(report_text))
 
 
 def triage_emergency_report(report_text: str, lat: float | None = None, lng: float | None = None) -> dict[str, Any]:
@@ -252,11 +295,12 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
     if not cleaned:
         raise ValueError("report_text must not be empty")
 
-    count_match = PEOPLE_COUNT_RE.search(cleaned)
+    folded = _fold(cleaned)
+    count_match = PEOPLE_COUNT_RE.search(folded)
     people_count = max(1, int(count_match.group(1))) if count_match else 1
 
-    is_p1 = bool(P1_KEYWORDS.search(cleaned))
-    is_p2 = bool(P2_KEYWORDS.search(cleaned))
+    is_p1 = _is_life_threat(cleaned)
+    is_p2 = bool(P2_KEYWORDS.search(folded))
 
     if is_p1:
         priority = "P1_LIFE_THREAT"
@@ -268,7 +312,12 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         priority = "P3_GENERAL_EVAC"
         summary = "Standard evacuation request; route to nearest shelter with sufficient capacity."
 
-    resolved_lat, resolved_lng, district, estimated = _extract_location(cleaned, lat=lat, lng=lng)
+    resolved_lat, resolved_lng, district, estimated, recognized = _extract_location(cleaned, lat=lat, lng=lng)
+    if not recognized:
+        summary += (
+            " Location not recognised: the coordinates and shelters are a Taksim placeholder. "
+            "Ask for the district or coordinates before routing anyone."
+        )
     result = TriageResult(
         priority=priority,
         people_count=people_count,
@@ -277,6 +326,7 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         lat=resolved_lat,
         lng=resolved_lng,
         coords_estimated=estimated,
+        location_recognized=recognized,
         raw_report=cleaned[:500],
         summary=summary,
     )

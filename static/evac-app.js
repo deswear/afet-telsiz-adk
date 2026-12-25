@@ -21,15 +21,15 @@ const I18N = {
     secScenarios: "1. One-Click Emergency Scenarios",
     secReport: "2. Incident Report",
     btnRun: "Run 3-Agent Pipeline",
-    btnEval: "Run 15-Scenario Eval",
+    btnEval: "Run 24-Scenario Eval",
     secAlternatives: "Ranked Assembly Shelters",
     tabMap: "Map",
-    tabEval: "Eval (15)",
+    tabEval: "Eval (24)",
     tabTrace: "Technical Trace",
     legIncident: "Incident",
     legSelected: "Selected shelter",
     legAlt: "Alternative",
-    evalPending: 'Not run yet. Click "Run 15-Scenario Eval".',
+    evalPending: 'Not run yet. Click "Run 24-Scenario Eval".',
     thExp: "Expected",
     thGot: "Actual",
     thShelter: "Shelter",
@@ -44,15 +44,15 @@ const I18N = {
     secScenarios: "1. Tek Tık Afet Senaryoları",
     secReport: "2. İhbar Metni",
     btnRun: "3-Ajan Hattını Çalıştır",
-    btnEval: "15 Senaryo Eval Çalıştır",
+    btnEval: "24 Senaryo Eval Çalıştır",
     secAlternatives: "Sıralanan Toplanma Alanları",
     tabMap: "Harita",
-    tabEval: "Eval (15)",
+    tabEval: "Eval (24)",
     tabTrace: "Teknik İz",
     legIncident: "Olay",
     legSelected: "Seçilen sığınak",
     legAlt: "Alternatif",
-    evalPending: 'Henüz çalıştırılmadı. "15 Senaryo Eval Çalıştır" düğmesine basın.',
+    evalPending: 'Henüz çalıştırılmadı. "24 Senaryo Eval Çalıştır" düğmesine basın.',
     thExp: "Beklenen",
     thGot: "Çıktı",
     thShelter: "Sığınak",
@@ -160,7 +160,7 @@ class EvacPageController {
     this.switchTab("eval");
     const evalSummary = this._el("evalSummary");
     if (evalSummary) {
-      evalSummary.textContent = this.lang === "tr" ? "15 senaryo değerlendiriliyor..." : "Running 15 scenarios...";
+      evalSummary.textContent = this.lang === "tr" ? "24 senaryo değerlendiriliyor..." : "Running 24 scenarios...";
     }
     try {
       const res = await fetch("/api/eval");
@@ -592,6 +592,12 @@ class EvacPageController {
         this.lang === "tr"
           ? `${p.split("_")[0]} → ${data.triage.people_count} kişiyi ${data.selected_shelter.name} (${data.selected_shelter.distance_km} km, ${accLabel}) alanına yönlendir · ${method}`
           : `${p.split("_")[0]} → Route ${data.triage.people_count} people to ${data.selected_shelter.name} (${data.selected_shelter.distance_km} km, ${accLabel}) · ${method}`;
+      if (data.triage.location_recognized === false) {
+        banner.textContent =
+          this.lang === "tr"
+            ? `${p.split("_")[0]} → Konum anlaşılamadı. İlçe adı ya da koordinat ekleyin. Haritadaki Taksim yalnız yer tutucudur, yönlendirme için kullanmayın.`
+            : `${p.split("_")[0]} → Location not recognised. Add a district or coordinates. Taksim on the map is only a placeholder, do not route to it.`;
+      }
     }
 
     const setTxt = (id, v) => {

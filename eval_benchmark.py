@@ -101,6 +101,61 @@ BENCHMARK_SCENARIOS: list[dict[str, Any]] = [
         "expected_priority": "P3_GENERAL_EVAC",
         "expect_accessible": False,
     },
+    # 9 x regressions: Turkish suffixes, missing English words, negation, outer districts
+    {
+        "id": "REG-01",
+        "text": "Kadıköy'de binada enkazın altında kalanlar var",
+        "expected_priority": "P1_LIFE_THREAT",
+        "expect_accessible": False,
+    },
+    {
+        "id": "REG-02",
+        "text": "Kartal'da yaralılar var, bina çöktü",
+        "expected_priority": "P1_LIFE_THREAT",
+        "expect_accessible": False,
+    },
+    {
+        "id": "REG-03",
+        "text": "Pendik'te göçükte 3 kişiyiz",
+        "expected_priority": "P1_LIFE_THREAT",
+        "expect_accessible": False,
+    },
+    {
+        "id": "REG-04",
+        "text": "People are buried under rubble in Kartal",
+        "expected_priority": "P1_LIFE_THREAT",
+        "expect_accessible": False,
+    },
+    {
+        "id": "REG-05",
+        "text": "Tuzla'da 2 kişi enkaz altında",
+        "expected_priority": "P1_LIFE_THREAT",
+        "expect_accessible": False,
+    },
+    {
+        "id": "REG-06",
+        "text": "No fire truck has arrived, building burning in Esenyurt",
+        "expected_priority": "P1_LIFE_THREAT",
+        "expect_accessible": False,
+    },
+    {
+        "id": "REG-07",
+        "text": "No fire here, 2 adults near Taksim need directions",
+        "expected_priority": "P3_GENERAL_EVAC",
+        "expect_accessible": False,
+    },
+    {
+        "id": "REG-08",
+        "text": "Silivri'de 5 kişi toplanma alanı arıyor",
+        "expected_priority": "P3_GENERAL_EVAC",
+        "expect_accessible": False,
+    },
+    {
+        "id": "REG-09",
+        "text": "My grandmother uses a wheelchair, we are in Kadikoy",
+        "expected_priority": "P2_VULNERABLE_EVAC",
+        "expect_accessible": True,
+    },
 ]
 
 

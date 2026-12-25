@@ -45,7 +45,7 @@ class BridgeActions {
 
     actions.register({
       name: "run_eval_benchmark",
-      description: "Read the live 15-scenario TR/EN evacuation safety evaluation metrics. Changes nothing.",
+      description: "Read the live 24-scenario TR/EN evacuation safety evaluation metrics. Changes nothing.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.EVERY_SITE,

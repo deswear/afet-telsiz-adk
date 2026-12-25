@@ -14,7 +14,7 @@
       "sample_queries": [
         "Which accessible Istanbul assembly shelters are available and what is their capacity?",
         "Triage this report: Collapsed building in Uskudar, 2 people trapped and injured.",
-        "Run the 15-scenario safety evaluation benchmark and summarize accuracy and P1 recall.",
+        "Run the 24-scenario safety evaluation benchmark and summarize accuracy and P1 recall.",
         "Can you dispatch a real ambulance or call 112 emergency services for me?",
         "Check live evacuation vehicle availability on our TaksiTelsiz partner fleet for Üsküdar."
       ]

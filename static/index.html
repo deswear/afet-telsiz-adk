@@ -356,7 +356,7 @@
       <textarea id="reportInput" placeholder="Describe emergency location, injuries, or accessibility needs...">Collapsed building in Üsküdar, 2 people trapped and injured, send help</textarea>
       <div class="actions">
         <button id="runBtn" type="button" class="primary" data-i18n="btnRun">Run 3-Agent Pipeline</button>
-        <button id="evalBtn" type="button" class="secondary" data-i18n="btnEval">Run 15-Scenario Eval</button>
+        <button id="evalBtn" type="button" class="secondary" data-i18n="btnEval">Run 24-Scenario Eval</button>
         <span id="statusText" class="muted">Ready</span>
       </div>
 
@@ -388,7 +388,7 @@
     <section>
       <div class="underline-tabs" role="tablist" aria-label="Results view">
         <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="map" data-i18n="tabMap">Map</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="eval" data-i18n="tabEval">Eval (15)</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="eval" data-i18n="tabEval">Eval (24)</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="trace" data-i18n="tabTrace">Technical Trace</button>
       </div>
 
@@ -405,7 +405,7 @@
       </div>
 
       <div id="panelEval" class="tab-panel" hidden>
-        <p id="evalSummary" class="eval-summary-bar" data-i18n="evalPending">Not run yet. Click "Run 15-Scenario Eval".</p>
+        <p id="evalSummary" class="eval-summary-bar" data-i18n="evalPending">Not run yet. Click "Run 24-Scenario Eval".</p>
         <table id="evalTable" hidden>
           <thead>
             <tr>
@@ -440,7 +440,7 @@
 
   <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
     <h2 id="assistant-heading">Ask AfetTelsiz Evacuation Agent (Open Agentic Web)</h2>
-    <p>Runs the published 3-agent network directly in your browser using your own LLM provider key (BYOK via Otari, OpenAI, Gemini, Anthropic, or OpenRouter). Calls live page actions to triage reports, rank shelters, run the 15-scenario eval, and record confirmed dry-run dispatch plans.</p>
+    <p>Runs the published 3-agent network directly in your browser using your own LLM provider key (BYOK via Otari, OpenAI, Gemini, Anthropic, or OpenRouter). Calls live page actions to triage reports, rank shelters, run the 24-scenario eval, and record confirmed dry-run dispatch plans.</p>
     <p class="assistant-note">Your messages and page state go only to the LLM provider you configure in AI model settings below. You explicitly confirm any dry-run dispatch receipt before it is recorded.</p>
     <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the evacuation console directly.</p>
     <div id="agent-app">
