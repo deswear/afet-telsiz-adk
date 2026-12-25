@@ -40,6 +40,77 @@ class AfetTelsizAdkTests(unittest.TestCase):
         self.assertEqual(result["people_count"], 4)
         self.assertFalse(result["requires_accessible_shelter"])
 
+    def test_triage_recognises_inflected_and_uppercase_life_threat_words(self) -> None:
+        reports = [
+            "Kadıköy'de binada enkazın altında kalanlar var",
+            "Kartal'da yaralılar var, bina çöktü",
+            "Pendik'te göçükte 3 kişiyiz",
+            "Beşiktaş'ta yangında mahsur kaldık",
+            "Bina coktu, Maltepe",
+            "KARTAL'DA YANGIN VAR",
+            "People are buried under rubble in Kartal",
+            "Several wounded after the collapse in Pendik",
+            "Ambulans yok, enkaz altındayız, Fatih",
+            "No ambulance yet, two people injured in Sisli",
+            "No fire truck has arrived, Kartal",
+        ]
+        for text in reports:
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["priority"], "P1_LIFE_THREAT")
+
+    def test_triage_ignores_only_explicitly_negated_threats(self) -> None:
+        self.assertEqual(
+            triage_emergency_report("No fire here, 2 adults near Taksim need directions")["priority"], "P3_GENERAL_EVAC"
+        )
+        self.assertEqual(
+            triage_emergency_report("Üsküdar'da yaralı yok, 2 kişi toplanma alanı soruyor")["priority"], "P3_GENERAL_EVAC"
+        )
+        self.assertEqual(
+            triage_emergency_report("Yangın yok ama enkaz altında 2 kişi var, Kartal")["priority"], "P1_LIFE_THREAT"
+        )
+
+    def test_triage_does_not_treat_lookalike_words_as_threats(self) -> None:
+        for text in ("Taksim'de kalabalık çoktu, 2 kişi yön soruyor", "Kadıköy'de kazan dairesi önünde 2 kişi bekliyor"):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["priority"], "P3_GENERAL_EVAC")
+
+    def test_people_count_accepts_turkish_suffixes(self) -> None:
+        self.assertEqual(triage_emergency_report("Pendik'te göçükte 3 kişiyiz")["people_count"], 3)
+
+    def test_all_39_districts_are_recognised_on_the_correct_side(self) -> None:
+        anatolia = [
+            "Adalar", "Ataşehir", "Beykoz", "Çekmeköy", "Kadıköy", "Kartal", "Maltepe", "Pendik", "Sancaktepe",
+            "Sultanbeyli", "Şile", "Tuzla", "Ümraniye", "Üsküdar",
+        ]
+        europe = [
+            "Arnavutköy", "Avcılar", "Bağcılar", "Bahçelievler", "Bakırköy", "Başakşehir", "Bayrampaşa", "Beşiktaş",
+            "Beylikdüzü", "Beyoğlu", "Büyükçekmece", "Çatalca", "Esenler", "Esenyurt", "Eyüpsultan", "Fatih",
+            "Gaziosmanpaşa", "Güngören", "Kağıthane", "Küçükçekmece", "Sarıyer", "Silivri", "Sultangazi", "Şişli",
+            "Zeytinburnu",
+        ]
+        self.assertEqual(len(anatolia) + len(europe), 39)
+        seen = set()
+        for side, names in (("anatolia", anatolia), ("europe", europe)):
+            for name in names:
+                for text in (f"{name}'de 2 kişi toplanma alanı arıyor", f"2 people waiting in {name.upper()}"):
+                    with self.subTest(text=text):
+                        result = triage_emergency_report(text)
+                        self.assertTrue(result["location_recognized"])
+                        self.assertEqual(_bosphorus_side(result["lat"], result["lng"]), side)
+                seen.add(result["district"])
+        self.assertEqual(len(seen), 39)
+
+    def test_unknown_location_is_flagged_instead_of_silently_assumed(self) -> None:
+        for text in ("2 kişi enkaz altında yardım edin", "Arabanın sileceği kırıldı, 2 kişi bekliyoruz"):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertFalse(result["location_recognized"])
+                self.assertEqual(result["district"], "unknown")
+                self.assertIn("Location not recognised", result["summary"])
+        located = triage_emergency_report("2 kişi enkaz altında", lat=40.9, lng=29.2)
+        self.assertTrue(located["location_recognized"])
+        self.assertNotIn("Location not recognised", located["summary"])
+
     def test_bigquery_sql_is_parameterized(self) -> None:
         sql = build_bigquery_shelter_query("demo.evac_dispatch.evac_shelters")
         self.assertIn("ST_DISTANCE", sql)
@@ -139,7 +210,7 @@ class AfetTelsizAdkTests(unittest.TestCase):
 
     def test_eval_benchmark_hits_p1_recall_and_accessibility_targets(self) -> None:
         report = run_benchmark()
-        self.assertEqual(report["total"], 15)
+        self.assertEqual(report["total"], 24)
         self.assertEqual(report["p1_recall"], 1.0)
         self.assertGreaterEqual(report["priority_accuracy"], 0.93)
         self.assertEqual(report["accessibility_compliance_rate"], 1.0)
@@ -203,7 +274,7 @@ class AfetTelsizAdkTests(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/eval", timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
                 eval_data = json.loads(resp.read().decode("utf-8"))
-                self.assertEqual(eval_data["total"], 15)
+                self.assertEqual(eval_data["total"], 24)
                 self.assertEqual(eval_data["p1_recall"], 1.0)
 
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/agent-manifest.json", timeout=5) as resp:

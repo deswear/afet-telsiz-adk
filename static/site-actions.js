@@ -48,7 +48,7 @@ class SiteActions {
   static runEvalBenchmarkAction() {
     return {
       name: "run_eval_benchmark",
-      description: "Run the 15-scenario TR/EN safety evaluation benchmark and return priority accuracy, P1 recall, accessibility compliance rate, and avg/p95 latency in milliseconds.",
+      description: "Run the 24-scenario TR/EN safety evaluation benchmark and return priority accuracy, P1 recall, accessibility compliance rate, and avg/p95 latency in milliseconds.",
       effect: "read",
       inputSchema: {
         type: "object",
