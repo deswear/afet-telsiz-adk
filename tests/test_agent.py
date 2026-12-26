@@ -5,6 +5,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 from agent import (
     _bosphorus_side,
@@ -110,6 +111,42 @@ class AfetTelsizAdkTests(unittest.TestCase):
         located = triage_emergency_report("2 kişi enkaz altında", lat=40.9, lng=29.2)
         self.assertTrue(located["location_recognized"])
         self.assertNotIn("Location not recognised", located["summary"])
+
+    def test_two_districts_in_one_report_are_flagged_instead_of_picking_the_first(self) -> None:
+        for text, places in (
+            ("Beşiktaş'ta değilim, Kadıköy'deyim, enkaz altında 2 kişi", ["besiktas", "kadikoy"]),
+            ("Trapped, we were in Kadikoy, now my mother is in Besiktas", ["kadikoy", "besiktas"]),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertEqual(result["priority"], "P1_LIFE_THREAT")
+                self.assertFalse(result["location_recognized"])
+                self.assertEqual(result["district"], "unknown")
+                self.assertEqual(result["places_mentioned"], places)
+                self.assertIn("More than one place mentioned", result["summary"])
+        located = triage_emergency_report("Beşiktaş'ta değilim, Kadıköy'deyim", lat=40.99, lng=29.03)
+        self.assertTrue(located["location_recognized"])
+        self.assertEqual((located["lat"], located["lng"]), (40.99, 29.03))
+
+    def test_repeated_district_or_its_own_neighbourhood_is_one_place(self) -> None:
+        for text, district in (
+            ("Kadıköy'deyiz, KADIKÖY'de enkaz var", "kadikoy"),
+            ("Beyoğlu Taksim'de 2 kişi", "beyoglu"),
+            ("Maçka, Şişli'de yangın", "macka"),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertTrue(result["location_recognized"])
+                self.assertEqual(result["district"], district)
+
+    def test_dispatch_is_held_when_location_is_a_placeholder(self) -> None:
+        for text in ("2 kişi enkaz altında yardım edin", "Beşiktaş'ta değilim, Kadıköy'deyim, enkaz altında 2 kişi"):
+            with self.subTest(text=text), patch("agent._post_json") as post:
+                result = run_evacuation_pipeline(text, dry_run=False, dispatch_base_url="http://dispatch.invalid")
+                post.assert_not_called()
+                self.assertEqual(result["dispatch"]["held"], "location_not_recognised")
+                self.assertIsNone(result["dispatch"]["job_payload"])
+                self.assertIsNone(result["dispatch"]["sos_payload"])
 
     def test_bigquery_sql_is_parameterized(self) -> None:
         sql = build_bigquery_shelter_query("demo.evac_dispatch.evac_shelters")
