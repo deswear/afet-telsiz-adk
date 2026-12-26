@@ -592,7 +592,14 @@ class EvacPageController {
         this.lang === "tr"
           ? `${p.split("_")[0]} → ${data.triage.people_count} kişiyi ${data.selected_shelter.name} (${data.selected_shelter.distance_km} km, ${accLabel}) alanına yönlendir · ${method}`
           : `${p.split("_")[0]} → Route ${data.triage.people_count} people to ${data.selected_shelter.name} (${data.selected_shelter.distance_km} km, ${accLabel}) · ${method}`;
-      if (data.triage.location_recognized === false) {
+      const places = data.triage.places_mentioned || [];
+      if (data.triage.location_recognized === false && places.length > 1) {
+        const names = places.join(", ");
+        banner.textContent =
+          this.lang === "tr"
+            ? `${p.split("_")[0]} → Birden fazla yer adı geçiyor (${names}). Hangisinde olduğunuzu yazın ya da koordinat ekleyin. Haritadaki Taksim yalnız yer tutucudur, yönlendirme için kullanmayın.`
+            : `${p.split("_")[0]} → More than one place mentioned (${names}). Say which one you are in or add coordinates. Taksim on the map is only a placeholder, do not route to it.`;
+      } else if (data.triage.location_recognized === false) {
         banner.textContent =
           this.lang === "tr"
             ? `${p.split("_")[0]} → Konum anlaşılamadı. İlçe adı ya da koordinat ekleyin. Haritadaki Taksim yalnız yer tutucudur, yönlendirme için kullanmayın.`
@@ -608,7 +615,7 @@ class EvacPageController {
     setTxt("triageMs", " (" + data.trace.triage_ms + " ms)");
     setTxt("shelterOut", data.selected_shelter.shelter_id + " · " + data.selected_shelter.distance_km + " km");
     setTxt("shelterMs", " (" + data.trace.shelter_ms + " ms)");
-    setTxt("dispatchOut", data.dispatch.sos_payload ? "SOS + nearest" : "nearest");
+    setTxt("dispatchOut", data.dispatch.held ? (this.lang === "tr" ? "bekletildi" : "held") : data.dispatch.sos_payload ? "SOS + nearest" : "nearest");
     setTxt("dispatchMs", " (" + data.trace.dispatch_ms + " ms)");
 
     const altList = this._el("altList");

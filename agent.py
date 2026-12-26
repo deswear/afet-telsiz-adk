@@ -181,6 +181,9 @@ DISTRICT_COORDS: dict[str, tuple[float, float]] = {
     "zeytinburnu": (40.9944, 28.9044),
 }
 
+# Neighbourhoods in DISTRICT_COORDS that lie inside a listed district, so "Beyoğlu, Taksim" is one place, not two.
+_PARENT_DISTRICT = {"taksim": "beyoglu", "istiklal": "beyoglu", "galata": "beyoglu", "macka": "sisli"}
+
 _FOLD_TABLE = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛI’", "cgiosuaiucgiosuaiui'")
 
 
@@ -238,6 +241,7 @@ class TriageResult:
     lng: float
     coords_estimated: bool
     location_recognized: bool
+    places_mentioned: list[str]
     raw_report: str
     summary: str
 
@@ -260,7 +264,9 @@ def _extract_location(
     report_text: str, lat: float | None = None, lng: float | None = None
 ) -> tuple[float, float, str, bool, bool]:
     """Return (lat, lng, district, coords_estimated, location_recognized)."""
-    district = _detect_district(report_text)
+    places = _detect_places(report_text)
+    # Two different districts in one report: do not guess which one the caller is in.
+    district = places[0] if len(places) == 1 else ""
     if lat is not None and lng is not None:
         return round(float(lat), 6), round(float(lng), 6), district, False, True
 
@@ -279,9 +285,13 @@ def _extract_location(
     return DEFAULT_STATION_COORDS[0], DEFAULT_STATION_COORDS[1], "", True, False
 
 
-def _detect_district(text: str) -> str:
-    match = _DISTRICT_RE.search(_fold(text))
-    return match.group(1) if match else ""
+def _detect_places(text: str) -> list[str]:
+    """Return the places named in the report, one per district, in the order they appear."""
+    by_district: dict[str, str] = {}
+    for match in _DISTRICT_RE.finditer(_fold(text)):
+        place = match.group(1)
+        by_district.setdefault(_PARENT_DISTRICT.get(place, place), place)
+    return list(by_district.values())
 
 
 def _is_life_threat(report_text: str) -> bool:
@@ -313,7 +323,13 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         summary = "Standard evacuation request; route to nearest shelter with sufficient capacity."
 
     resolved_lat, resolved_lng, district, estimated, recognized = _extract_location(cleaned, lat=lat, lng=lng)
-    if not recognized:
+    places = _detect_places(cleaned)
+    if not recognized and len(places) > 1:
+        summary += (
+            f" More than one place mentioned ({', '.join(places)}): the coordinates and shelters are a Taksim "
+            "placeholder. Ask which one the caller is in before routing anyone."
+        )
+    elif not recognized:
         summary += (
             " Location not recognised: the coordinates and shelters are a Taksim placeholder. "
             "Ask for the district or coordinates before routing anyone."
@@ -327,6 +343,7 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         lng=resolved_lng,
         coords_estimated=estimated,
         location_recognized=recognized,
+        places_mentioned=places,
         raw_report=cleaned[:500],
         summary=summary,
     )
@@ -547,6 +564,18 @@ def dispatch_evacuation(
     driver_id: str = "drv-1",
 ) -> dict[str, Any]:
     """Prepare or execute TaksiTelsiz /api/jobs (nearest) and /api/sos (for P1) calls."""
+    if not report.get("location_recognized", True):
+        # The coordinates are a placeholder, so there is no address to send a vehicle to.
+        return {
+            "dry_run": bool(dry_run),
+            "target_url": None,
+            "held": "location_not_recognised",
+            "job_payload": None,
+            "sos_payload": None,
+            "job_response": None,
+            "sos_response": None,
+        }
+
     priority = report["priority"]
     job_payload = {
         "customerText": f"[{priority}] {report['raw_report']} | Hedef: {shelter['name']} ({report['lat']}, {report['lng']})",
