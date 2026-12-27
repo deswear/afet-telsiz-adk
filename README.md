@@ -34,7 +34,7 @@ The two sites and the offer queue are real, the units are simulated. The browser
 
 ## Verified Benchmark & Tests
 
-- Unit tests: **55/55 passed** (`tests/test_agent.py`, including fail-closed `403` check on unauthorized `dry_run=false`)
+- Unit tests: **65/65 passed** (`tests/`, including fail-closed `403` check on unauthorized `dry_run=false`)
 - Harder reports (`eval_hard.py`: typos, slang, panic, negations, mixed languages), triage only:
   - 60 new reports, written after the code was finished and run once: life threats recognised **41%** (13 of 32), priority **52%**, people 100%, place 100%. The code before this change recognised 28% of the same life threats.
   - All 19 life threats it did not recognise were held with "ask whether anyone is hurt or trapped" instead of being treated as safe. The price: 71% of the 28 reports without a life threat get the same question, and 18% are wrongly marked P1.
@@ -60,9 +60,20 @@ python -B server.py
 
 Open `http://127.0.0.1:8780` to use the bilingual (`EN | TR`) console with the live inline SVG shelter map, 24-scenario eval table, and technical trace.
 
+## Optional: second reading by Gemini (off by default)
+
+With `AI_TRIAGE=on`, a report in which the word list finds no life threat is also read by Gemini (`ai_triage.py`).
+
+- The model can only raise a priority. It cannot lower one, and it cannot remove the "ask about danger" step.
+- If it is slow (6 seconds), unavailable, unsure or over its daily limit, the word-list result stands.
+- The report text goes to Google, and the page says so while it is on. No key is stored: it uses the service account of the Cloud Run service, which needs the Vertex AI User role and `GOOGLE_CLOUD_PROJECT` (or `BQ_PROJECT_ID`).
+- **Its accuracy has not been measured yet.** `python eval_ai.py` shows the cost estimate without calling anything, `python eval_ai.py --run` makes 60 paid calls and prints the result.
+
 ## Environment Variables (Cloud Run)
 
 - `BQ_PROJECT_ID` (optional): enables live BigQuery GIS execution; otherwise runs offline Haversine fallback. Internal project IDs are masked in the UI SQL preview.
+- `AI_TRIAGE` (default: off): set to `on` for a second reading by Gemini on Vertex AI, see below. This makes paid calls.
+- `AI_TRIAGE_MODEL` (default: `gemini-3.5-flash-lite`), `AI_TRIAGE_LOCATION` (default: `global`), `AI_TRIAGE_DAILY_LIMIT` (default: 300 calls a day for each server instance)
 - `GEMINI_MODEL` (default: `gemini-2.5-flash`)
 - `DRILL_DESK_URL` (default: the public TaksiTelsiz): where drill requests go.
 - `TAKSI_TELSIZ_URL`: base URL of the companion `TaksiTelsiz` dispatch service.

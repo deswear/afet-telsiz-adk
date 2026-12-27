@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY agent.py eval_benchmark.py eval_hard.py server.py ./
+COPY agent.py ai_triage.py eval_ai.py eval_benchmark.py eval_hard.py server.py ./
 COPY static ./static
 COPY sql ./sql
 COPY data ./data

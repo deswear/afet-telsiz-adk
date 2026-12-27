@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
+import ai_triage
 from agent import (
     SAMPLE_SHELTERS,
     build_drill_request,
@@ -149,7 +150,7 @@ def _resolve_static(url_path: str) -> Path | None:
 
 def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float | None = None, dry_run: bool = True) -> dict[str, Any]:
     t0 = time.perf_counter()
-    triage = triage_emergency_report(report_text, lat=lat, lng=lng)
+    triage = ai_triage.second_reading(triage_emergency_report(report_text, lat=lat, lng=lng), report_text)
     triage_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
     t1 = time.perf_counter()
@@ -237,6 +238,7 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
                 "shelterCatalogCount": catalog_count,
                 "datasetAttribution": "AFAD assembly points shown on e-Devlet, via the community copy himmetaga/turkiye-afet-haritasi (not an official AFAD release; capacity is our estimate, floor(areaSqM/2.5); accessibility unknown) + 12 accessibility-verified parks",
                 "liveDispatchEnabled": live_token_set,
+                "aiTriage": ai_triage.is_enabled(),
                 "drillDeskUrl": os.environ.get("DRILL_DESK_URL", DRILL_DESK_URL).rstrip("/"),
             }
             if catalog_pending:
