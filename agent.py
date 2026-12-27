@@ -223,14 +223,61 @@ P2_KEYWORDS = re.compile(
     r"elderly|disabled|wheelchairs?|pregnant|infants?|child(?:ren)?|vulnerable|mobility)\b"
 )
 COORD_PAIR_RE = re.compile(r"\b(-?\d{1,2}\.\d{3,8})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,8})\b")
+_TR_NUMBER_WORDS = {
+    "bir": 1, "iki": 2, "uc": 3, "dort": 4, "bes": 5, "alti": 6, "yedi": 7, "sekiz": 8, "dokuz": 9,
+    "on": 10, "yirmi": 20, "otuz": 30, "kirk": 40, "elli": 50, "altmis": 60, "yetmis": 70, "seksen": 80,
+    "doksan": 90, "yuz": 100,
+}
+_EN_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+    "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100,
+}
+_NUMBER_WORDS = {**_TR_NUMBER_WORDS, **_EN_NUMBER_WORDS}
+
+
+def _number_phrase(words: dict[str, int], joiner: str) -> str:
+    word = "(?:" + "|".join(words) + ")"
+    return rf"{word}(?:{joiner}{word}){{0,5}}"
+
+
 # One describing word may stand between the number and the noun ("3 old people", "3 agir yarali").
-PEOPLE_COUNT_RE = re.compile(
-    r"\b(\d{1,3})\s*(?:(?:more|other|old|young|small|little|family|agir|hafif|kucuk)\s+)?"
-    r"(?:(?:kisi|vatandas|yarali|aile|engelli|yasli|hamile|bebek|cocu[kg]|hasta(?!ne)|kadin|erkek|ogrenci)\w*|"
-    r"people|persons?|adults?|child(?:ren)?|kids?|bab(?:y|ies)|infants?|m[ae]n|wom[ae]n|"
-    r"elderly|seniors?|disabled|pregnant|wheelchair\s+users?|injured|wounded|trapped|"
-    r"victims?|patients?|members?|residents?|students?)\b"
+_TR_PEOPLE = (
+    r"(?:(?:agir|hafif|kucuk)\s+)?"
+    r"(?:kisi|vatandas|yarali|aile|engelli|yasli|hamile|bebek|cocu[kg]|hasta(?!ne)|kadin|erkek|yetiskin|ogrenci)\w*"
 )
+_EN_PEOPLE = (
+    r"(?:(?:more|other|old|young|small|little|family)\s+)?"
+    r"(?:people|persons?|adults?|child(?:ren)?|kids?|bab(?:y|ies)|infants?|m[ae]n|wom[ae]n|"
+    r"elderly|seniors?|disabled|pregnant|wheelchair\s+users?|injured|wounded|trapped|"
+    r"victims?|patients?|members?|residents?|students?)"
+)
+_TR_NUMBER = _number_phrase(_TR_NUMBER_WORDS, r"[ -]+")
+_EN_NUMBER = _number_phrase(_EN_NUMBER_WORDS, r"(?: +(?:and|or) +|[ -]+)")
+# Number words only pair with nouns of their own language: "on" is ten in Turkish, a preposition in English.
+PEOPLE_COUNT_RE = re.compile(
+    rf"\b(?:(?P<digits>\d{{1,3}})\s*(?:{_TR_PEOPLE}|{_EN_PEOPLE})"
+    rf"|(?P<tr>{_TR_NUMBER})\s+{_TR_PEOPLE}|(?P<en>{_EN_NUMBER})\s+{_EN_PEOPLE})\b"
+)
+# "3 people trapped, no, 5": a bare number counts only right after a correction word and before a pause.
+# "no" needs its comma, because "No 5" is a street number.
+_CORRECTION_RE = re.compile(
+    r"(?:\s+[a-z']+){0,4}[\s,.;:-]*\b"
+    r"(?:no\s*,|(?:no\s*,?\s*)?(?:sorry|wait|correction|actually|i mean|make that|hayir|pardon)\b[\s,:]*)\s*"
+    rf"(?:(?P<digits>\d{{1,3}})|(?P<tr>{_TR_NUMBER})|(?P<en>{_EN_NUMBER}))(?=\s*(?:[,;!?]|\.(?!\d)|$))"
+)
+# Groups that can be added up when a report joins them with "and"/"ve". Words such as "people" or
+# "injured" are left out, because they can include the other group.
+_GROUPS = (
+    ("adult", re.compile(r"\b(?:adults?|yetiskin\w*)$")),
+    ("man", re.compile(r"\b(?:m[ae]n|erkek\w*)$")),
+    ("woman", re.compile(r"\b(?:wom[ae]n|kadin\w*)$")),
+    ("child", re.compile(r"\b(?:child(?:ren)?|kids?|cocu[kg]\w*)$")),
+    ("baby", re.compile(r"\b(?:bab(?:y|ies)|infants?|bebek\w*)$")),
+    ("elderly", re.compile(r"\b(?:elderly|seniors?|yasli\w*)$")),
+)
+_GROUP_LINK_RE = re.compile(r"\s*(?:,|,?\s*(?P<and>and|ve))\s*")
 
 DEFAULT_STATION_COORDS = (41.0369, 28.9850)
 
@@ -299,9 +346,66 @@ def _detect_places(text: str) -> list[str]:
     return list(by_district.values())
 
 
-def _detect_people_counts(text: str) -> list[int]:
-    """Return the different numbers of people named in the report, in the order they appear."""
-    return list(dict.fromkeys(max(1, int(m.group(1))) for m in PEOPLE_COUNT_RE.finditer(_fold(text))))
+def _number_from_words(phrase: str) -> int:
+    """Read "yirmi bes" as 25 and "iki yuz" as 200. A range ("iki uc", "two or three") gives its upper end."""
+    numbers: list[int] = []
+    previous = 0
+    for value in (_NUMBER_WORDS[w] for w in re.findall(r"[a-z]+", phrase) if w in _NUMBER_WORDS):
+        if value == 100 and 0 < previous < 10:
+            numbers[-1] *= 100
+        elif value < 10 <= previous or 10 <= value < 100 == previous:
+            numbers[-1] += value
+        else:
+            numbers.append(value)
+        previous = value
+    return max(numbers)
+
+
+def _matched_number(match: re.Match[str]) -> int:
+    if match["digits"]:
+        return max(1, int(match["digits"]))
+    return _number_from_words(match["tr"] or match["en"])
+
+
+def _sum_of_groups(folded: str, matches: list[re.Match[str]]) -> tuple[int, set[int]]:
+    """Add up groups like "2 men, 1 woman and 3 children". Return the largest sum and the matches in it."""
+    best, members = 0, set()
+    chain: list[int] = []
+    names: set[str] = set()
+    joined = False
+    for i, match in enumerate(matches):
+        name = next((n for n, pattern in _GROUPS if pattern.search(match[0])), "")
+        link = _GROUP_LINK_RE.fullmatch(folded, matches[i - 1].end(), match.start()) if chain else None
+        if not name or not link or name in names:
+            chain, names, joined = [], set(), False
+        if name:
+            chain.append(i)
+            names.add(name)
+            joined = joined or bool(link and link["and"] and len(chain) > 1)
+        # Adults already include men and women.
+        overlap = "adult" in names and names & {"man", "woman"}
+        total = sum(_matched_number(matches[k]) for k in chain)
+        if joined and not overlap and total > best:
+            best, members = total, set(chain)
+    return best, members
+
+
+def _detect_people(text: str) -> tuple[int, list[int]]:
+    """Return the number of people to plan for and the different numbers named in the report, in order."""
+    folded = _fold(text)
+    matches = list(PEOPLE_COUNT_RE.finditer(folded))
+    group_total, members = _sum_of_groups(folded, matches)
+    counts: list[int] = []
+    for i, match in enumerate(matches):
+        number = _matched_number(match)
+        # "bir" and "one" are mostly articles ("bir kadin", "no one injured"), and 1 is the default anyway.
+        if match["digits"] or number > 1 or i in members:
+            counts.append(number)
+        correction = _CORRECTION_RE.match(folded, match.end())
+        if correction:
+            counts.append(_matched_number(correction))
+    # The highest number is the safe one, because it sets the shelter capacity.
+    return max([1, group_total, *counts]), list(dict.fromkeys(counts))
 
 
 def _is_life_threat(report_text: str) -> bool:
@@ -316,9 +420,7 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         raise ValueError("report_text must not be empty")
 
     folded = _fold(cleaned)
-    people_counts = _detect_people_counts(cleaned)
-    # "2 people, no, 5 people": the highest number is the safe one, because it sets the shelter capacity.
-    people_count = max(people_counts, default=1)
+    people_count, people_counts = _detect_people(cleaned)
 
     is_p1 = _is_life_threat(cleaned)
     is_p2 = bool(P2_KEYWORDS.search(folded))
@@ -345,7 +447,11 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
             " Location not recognised: the coordinates and shelters are a Taksim placeholder. "
             "Ask for the district or coordinates before routing anyone."
         )
-    if len(people_counts) > 1:
+    if people_count > max(people_counts, default=1):
+        summary += (
+            f" Several groups of people mentioned: added up to {people_count}. Confirm the total with the caller."
+        )
+    elif len(people_counts) > 1:
         summary += (
             f" More than one number of people mentioned ({', '.join(map(str, people_counts))}): the highest, "
             f"{people_count}, is used. Confirm the total with the caller."

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 from agent import (
     _bosphorus_side,
+    _detect_people,
     build_bigquery_shelter_query,
     dispatch_evacuation,
     query_nearest_shelters,
@@ -105,6 +107,138 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 result = triage_emergency_report(text)
                 self.assertEqual(result["people_counts_mentioned"], [expected])
                 self.assertEqual(result["people_count"], expected)
+
+    def test_people_count_reads_numbers_written_as_words(self) -> None:
+        for text, expected in (
+            ("iki yaşlı tahliye bekliyor, Kartal", 2),
+            ("Üç kişi mahsur, Kartal", 3),
+            ("ALTI ÇOCUK VAR, KARTAL", 6),
+            ("on kişi mahsur, Kartal", 10),
+            ("on iki kişiyiz, Kartal", 12),
+            ("yirmi bir öğrenci mahsur, Kartal", 21),
+            ("yüz elli kişi bekliyor, Kartal", 150),
+            ("iki yüz kişi bekliyor, Kartal", 200),
+            ("dört ağır yaralı, Kartal", 4),
+            ("two elderly in Kartal", 2),
+            ("Three people trapped in Kartal", 3),
+            ("twelve students in Kartal", 12),
+            ("twenty-five people in Kartal", 25),
+            ("a hundred and five people in Kartal", 105),
+            ("five more people in Kartal", 5),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertEqual(result["people_counts_mentioned"], [expected])
+                self.assertEqual(result["people_count"], expected)
+
+    def test_a_spoken_range_uses_its_upper_end(self) -> None:
+        for text, expected in (
+            ("iki üç kişi mahsur, Kartal", 3),
+            ("beş altı kişi mahsur, Kartal", 6),
+            ("bir iki kişi mahsur, Kartal", 2),
+            ("yirmi otuz kişi mahsur, Kartal", 30),
+            ("on on beş kişi mahsur, Kartal", 15),
+            ("two or three people in Kartal", 3),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["people_counts_mentioned"], [expected])
+
+    def test_bir_and_one_do_not_add_a_people_count(self) -> None:
+        for text, counts in (
+            ("Kartal'da bir kadın mahsur", []),
+            ("Bir çocuk aradı, 5 kişi mahsur, Kartal", [5]),
+            ("Bir yaralı var, birkaç kişi bekliyor, Kartal", []),
+            ("Bir an önce gelin, üç kişiyiz, Kartal", [3]),
+            ("No one injured, one person called from Kartal", []),
+            ("One person says four people are trapped in Kartal", [4]),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertEqual(result["people_counts_mentioned"], counts)
+                self.assertEqual(result["people_count"], max(counts, default=1))
+                self.assertNotIn("More than one number", result["summary"])
+
+    def test_number_words_with_another_meaning_are_not_people_counts(self) -> None:
+        for text in (
+            "A wall fell on people in Kartal",
+            "Fire spreading on residents in Kartal",
+            "Enkazın altında yaralı var, Kartal",
+            "on iki yaşında çocuk mahsur, Kartal",
+            "iki katlı bina çöktü, Kartal",
+            "İkinci çocuk da çıkarıldı, Kartal",
+            "two year old child in Kartal",
+            "two old buildings collapsed in Kartal",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["people_counts_mentioned"], [])
+
+    def test_separate_groups_joined_by_and_are_added_up(self) -> None:
+        for text, expected in (
+            ("2 adults and 3 children in Kartal", 5),
+            ("2 yaşlı ve 3 çocuk mahsur, Kartal", 5),
+            ("2 adults and 2 children in Kartal", 4),
+            ("one woman and two kids in Kartal", 3),
+            ("bir kadın ve iki çocuk mahsur, Kartal", 3),
+            ("2 men, 1 woman and 3 children in Kartal", 6),
+            ("2 yetişkin, 1 bebek ve 3 çocuk, Kartal", 6),
+            ("5 people in Kartal, 2 women and 3 children", 5),
+            ("toplam 10 kişi, 2 kadın ve 3 çocuk, Kartal", 10),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["people_count"], expected)
+        self.assertIn("added up to 5", triage_emergency_report("2 adults and 3 children in Kartal")["summary"])
+
+    def test_groups_that_may_overlap_are_not_added_up(self) -> None:
+        for text, expected, flagged in (
+            ("5 kişi, 2'si çocuk, Kartal", 5, False),
+            ("5 kişi var, 2 çocuk, Kartal", 5, True),
+            ("5 people including 2 children in Kartal", 5, True),
+            ("5 people and 2 children in Kartal", 5, True),
+            ("3 women and 2 injured in Kartal", 3, True),
+            ("5 adults, 2 men and 3 women in Kartal", 5, True),
+            ("3 children, 2 kids in Kartal", 3, True),
+            ("2 children and 3 kids in Kartal", 3, True),
+            ("4 women, 2 children in Kartal", 4, True),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertEqual(result["people_count"], expected)
+                self.assertNotIn("added up", result["summary"])
+                self.assertEqual("More than one number" in result["summary"], flagged)
+
+    def test_corrected_number_without_a_noun_is_read(self) -> None:
+        for text, counts in (
+            ("3 people, no, 5", [3, 5]),
+            ("3 people trapped in Kartal, no, 5.", [3, 5]),
+            ("3 people, sorry five, Kartal", [3, 5]),
+            ("3 people, no wait, 5, Kartal", [3, 5]),
+            ("Kartal'da 3 kişi, hayır 5", [3, 5]),
+            ("3 kişi mahsur, pardon beş, Kartal", [3, 5]),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertEqual(result["people_counts_mentioned"], counts)
+                self.assertEqual(result["people_count"], 5)
+                self.assertIn("More than one number", result["summary"])
+
+    def test_other_numbers_after_a_people_count_are_not_corrections(self) -> None:
+        for text in (
+            "3 people, No 5, Kartal",
+            "3 kişi, No: 5, Kartal",
+            "3 kişi mahsur, hayır 5 katlı bina, Kartal",
+            "3 people, sorry 5 minutes ago, Kartal",
+            "3 kişi, hayır 41.0082, 28.9784",
+            "3 people in Kartal, 5",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["people_counts_mentioned"], [3])
+
+    def test_long_runs_of_number_words_stay_fast(self) -> None:
+        for text in ("iki " * 5000, "two and " * 5000, "2 kisi " * 5000, "2 kisi hayir " * 3000):
+            with self.subTest(text=text[:20]):
+                started = time.perf_counter()
+                _detect_people(text)
+                self.assertLess(time.perf_counter() - started, 1.0)
 
     def test_ages_floors_and_distances_are_not_people_counts(self) -> None:
         for text in (
