@@ -16,6 +16,7 @@ from agent import (
     _bosphorus_side,
     _detect_people,
     build_bigquery_shelter_query,
+    dispatch_evacuation,
     load_offline_shelters,
     query_nearest_shelters,
     run_evacuation_pipeline,
@@ -801,6 +802,20 @@ class ThreatByKindTests(unittest.TestCase):
             "babaannem demans", "my wife is 8 months along", "need diapers and baby formula", "my father is blind",
             "yenidoğanımız var", "annem kemoterapi görüyor", "she uses a walker", "eşim felçli, taşınması lazım",
         ])
+
+    def test_unclear_report_is_held_until_someone_asks_about_danger(self):
+        for report in ("gelin buraya, Kartal", "we are fine but the man next door is silent, Kartal", "babam yürüyemiyor, Kartal"):
+            with self.subTest(report=report):
+                triage = triage_emergency_report(report)
+                self.assertTrue(triage["confirm_no_danger"])
+                sent = dispatch_evacuation(triage, {"name": "Park"}, dispatch_base_url="http://127.0.0.1:9", dry_run=False)
+                self.assertEqual(sent["held"], "ask_about_danger")
+                self.assertIsNone(sent["job_response"])
+
+    def test_calm_report_needs_no_question(self):
+        for report in ("iyiyiz, 3 kişiyiz, Kartal", "everyone is safe, need a ride, Sisli", "Pendik'te toplanma alanı nerede"):
+            with self.subTest(report=report):
+                self.assertFalse(triage_emergency_report(report)["confirm_no_danger"])
 
     def test_people_count_without_a_noun(self):
         self.assertEqual(triage_emergency_report("we are 7, at the park")["people_count"], 7)

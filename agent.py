@@ -243,7 +243,7 @@ P1_KEYWORDS = re.compile(
 # Signs of danger by kind, for reports that never say "trapped", "injured" or "fire".
 _THREAT_SIGNS = {
     "fire": (
-        r"alev(?:ler)?\w*|tutus(?:tu|uyor|mus)\w*|on fire|flames?|blaz(?:e|ing)|burn(?:t|s|ed)|yanik(?:lar\w*|lari)?|yaniyoruz|"
+        r"alev(?:ler)?\w*|cayir cayir|itfaiye (?:cagir|gonder|lazim|gelsin)\w*|yaniyoz|tutus(?:tu|uyor|mus)\w*|on fire|flames?|blaz(?:e|ing)|burn(?:t|s|ed)|yanik(?:lar\w*|lari)?|yaniyoruz|"
         r"(?<!isik )(?<!isiklar )(?<!isiklari )(?<!lamba )(?<!lambalar )(?<!elektrik )(?<!elektrikler )(?<!hala )yaniyor(?:lar)?"
     ),
     "heart_and_brain": (
@@ -251,6 +251,8 @@ _THREAT_SIGNS = {
         r"kriz(?:i|e)?\s+(?:gecir\w*|gir\w*|gel\w*)|nabz?[iu]?\w* (?:yok|al[iu]nm\w*|at[mi]\w*|dur\w*|zayif\w*)|sekeri (?:cok )?dustu|"
         r"koma(?:da|ya|si\w*)|konusam[iu]yor|agzi (?:yamul\w*|kay\w*)|yuzu\w* (?:kay\w*|yamul\w*)|"
         r"(?:having|had|has|like|think\w*) (?:it'?s )?(?:a |an )?(?:\w+ )?stroke|slurr\w*|face (?:is |has )?(?:\w+ )?droop\w*|droopy|"
+        r"foam\w* (?:at|from)|shaking all over|(?:sol|sag) (?:taraf|kol|yan)\w* (?:tutm\w*|uyus\w*|agri\w*)|(?:konusma|dil)\w* (?:bozul\w*|dolan\w*|peltek\w*)|"
+        r"(?:left|right) (?:side|arm) (?:is |feels |went |has gone )?(?:numb|weak|limp)|(?:stopped|can'?t|cannot) (?:talk|speak)\w*|"
         r"cardiac|heart (?:has |have )?(?:just )?(?:stopped|failure)|(?:no|weak|find (?:a|his|her|the)) pulse|convuls\w*|"
         r"having (?:a )?fits?|chest (?:is |feels |really |so )*(?:tight\w*|hurt\w*|crushing)|in a coma|diabetic shock"
     ),
@@ -259,6 +261,7 @@ _THREAT_SIGNS = {
         r"(?:bogaz|nefes boru)\w* (?:\w+ ){0,3}(?:kac(?:ti|mis)|takil\w*|sis\w*|tikan\w*)|"
         r"(?:turn(?:ed|ing|s)?|went|going) (?:blue|purple|grey|gray)|(?:lips|face) (?:are |is )?blue|gasp\w*|wheez\w*|suffocat\w*|"
         r"oksijen\w* (?:\w+ ){0,3}(?:bit\w*|elektrik\w* (?:yok|kesi\w*))|(?:out of|no|low on) oxygen|ventilator|"
+        r"(?:can'?t|cannot) (?:cough|swallow)|(?:dizzy|headaches?|sick) (?:\w+ ){0,6}(?:stove|heater|generator|boiler)|"
         r"asthma attack|anaphyla\w*|throat (?:is |has )?(?:clos\w*|swell\w*|swollen)|"
         r"(?:can'?t|cannot|can not) (?:\w+ )?(?:breath|breathe|get (?:any )?air)|out of breath|cpr"
     ),
@@ -273,12 +276,15 @@ _THREAT_SIGNS = {
         r"(?:head|skull|spine|spinal|neck|eye|crush) (?:wound|injury|trauma)|hit (?:his|her|my|their) head|deep (?:cut|wound|gash)|gash\w*|"
         r"amputat\w*|cut off (?:his|her|my) \w+|impaled|stabb\w*|gunshot\w*|gunm[ae]n|(?:been|was|got|is|were) shot|"
         r"(?:fell|fallen|falling|jumped|jump|jumping) (?:\w+ )?(?:off|from|out of|down|through)|fractur\w*|(?:run over|hit) by (?:a |the )?(?:car|truck|bus|van|train|motorbike)|"
+        r"haslan\w*|scald\w*|cut (?:his|her|my|their) (?:wrist|throat|neck|artery)|(?:won'?t|will not|doesn'?t) stop bleeding|"
         r"bone (?:is )?(?:\w+ )?(?:out|showing|visible)|severe(?:ly)? (?:pain|hurt|burn\w*)|unbearable pain"
     ),
     "water": (
         r"(?:su|sular|suyu) (?:\w+ )?(?:yukseli\w*|boyum\w*|bel\w*|bogaz\w*)|sel(?:e| sular\w*| suyu\w*) (?:kapil\w*|gotur\w*|al\w*|sur\w*)|"
         r"(?:suya|akinti\w*|dalga\w*|denize|nehre|dereye) (?:kapil\w*|dustu|dusmus|gotur\w*)|suruklen\w*|"
         r"(?:arac|araba|arabanin|aracin|ev|evin|otobusun|minibusun)\w* (?:ust|cati|tepe)(?:un|sin)\w*|(?:catida|catinin ustunde) (?:kald\w*|mahsur|bekl\w*)|"
+        r"(?:dere|nehir|irmak|baraj) (?:tas|pat)\w*|(?:ev|oda|bodrum|her yer|arac)\w* su (?:icinde|doldu|altinda)|yuzme bilm\w*|(?:can'?t|cannot) swim|"
+        r"(?:gol|havuz|kanal|baraj)(?:e|a|une|una) (?:dustu|dusmus|kapil\w*)|"
         r"(?:water|flood\w*|river) (?:\w+ ){0,2}(?:rising|rises|up to|coming in|getting higher)|drown\w*|swept (?:away|off|into|out)|"
         r"(?:on|onto) (?:the |our |my |a )?(?:\w+ )?(?:roof|top of (?:the |our |my |a )?(?:car|van|bus|truck))|carried away by|tsunami"
     ),
@@ -295,6 +301,9 @@ _THREAT_SIGNS = {
         r"ses(?:ler|leri|i|ini)? (?:\w+ )?(?:geliyor|duy\w*)|(?:bagir|ciglik|inli|inil)\w*|(?:cikar|kurtar)(?:in|tin) (?:bizi|beni|onu|onlari)|"
         r"scream\w*|(?:cries|crying|calling|shouting|yelling|voices?|knocking|banging) (?:\w+ ){0,3}(?:under|below|beneath|inside|from|for help)|"
         r"(?:under|below|beneath|underneath) (?:\w+ ){0,2}(?:concrete|slab|building|wall|bricks?|beam|stairs|ceiling|roof|wreck\w*|ruins|house|column)|"
+        r"(?:dolap|dolab|buzdolab|araba|arac|kamyon|vinc|agac|direk)\w* altinda (?:kal\w*|sikis\w*)|(?:bacag|kol|ayag|el)\w* (?:\w+ )?altinda|cikaram\w*|(?:ust|uzer)\w* (?:in(?:di|mis)|cok\w*)|"
+        r"(?:building|house|block|wall|ceiling|roof|bridge)s? (?:\w+ )?(?:is |are |has |just )*(?:c(?:o|a)m(?:e|ing) down|falling|fell|fel|gone)|(?:c[oa]me|fell|falling|landed) (?:down )?on (?:my|his|her|our|the|us|me|him)|"
+        r"(?:people|someone|somebody|kids?|children|man|woman) (?:\w+ )?(?:inside|under)|(?:tapping|knocking|banging) on|(?:iceri|icerde|iceride)\w* (?:insan|biri|cocuk|kisi)\w*|"
         r"pinned|wedged|jammed|trap(?:s|ping)|locked (?:in|inside)|(?:door|exit|window)s? (?:\w+ )?(?:won'?t|will not|doesn'?t|don'?t|can'?t|blocked)|"
         r"(?:get|pull|dig) (?:us|me|him|her|them) out|rescue (?:us|me|him|her|them)|(?:can'?t|cannot) (?:move|feel) (?:\w+ )?(?:legs?|arms?|body|feet)|mud ?slide|landslide|heyelan\w*"
     ),
@@ -344,6 +353,9 @@ _NEGATED_THREAT_RE = re.compile(
     r"|\b(?:don'?t|do\s+not|doesn'?t|didn'?t)\s+(?:\w+\s+)?(?:need|want|require|send)\s+(?:\w+\s+){0,2}(?:ambulances?|paramedics?|rescue)"
     r"|\bno\s+need\s+(?:for|to\s+send)\s+(?:\w+\s+){0,2}(?:ambulances?|paramedics?|rescue)"
     r"|\b(?:fires?|flames?|blaze)\s+(?:is|are|was|were)\s+(?:\w+\s+)?(?:out|put\s+out|extinguished)\b"
+    # Harmless sayings, and equipment rather than fire
+    r"|\bdying\s+(?:for|to)\b|\byangin\s+(?:tup|sondurucu|dolab|alarm|egitim|tatbikat|sigorta)\w*|\bfire\s+(?:alarm\s+test|drill|department)s?\b"
+    r"|\b(?:telefon|anahtar|canta|gozluk|kulaklik|sapka)\w*\s+(?:\w+\s+)?(?:suya|denize|gole)\s+dustu\b"
     # The place, not a fire
     r"|\byangin\s+merdiven\w*|\bfire\s+(?:escape|exit|station)s?\b"
 )
@@ -351,6 +363,7 @@ P2_KEYWORDS = re.compile(
     r"\b(?:engelli\w*|yasli\w*|tekerlekli|hamile\w*|bebek\w*|cocu[kg]\w*|kronik|hasta(?!ne)\w*|"
     r"yuruyem\w*|yatalak\w*|insulin\w*|diyaliz\w*|dialysis|bedridden|(?:can'?t|cannot|can not|unable to) walk|"
     r"elderly|disabled|wheelchairs?|pregnant|infants?|child(?:ren)?|vulnerable|mobility|"
+    r"(?:[1-9]|1[0-9]) aylik|ikizler\w*|(?:8|9)\d yasind\w*|(?:8|9)\d years? old|\w*inem[ie]yor\w*|duym(?:uyor|az)\w*|isaret dili|sign language|"
     r"yenidogan\w*|lohusa\w*|gebe\w*|bebe\w*|mama(?:si|ya)?|alzheimer\w*|demans\w*|bunama\w*|otizm\w*|otisti\w*|"
     r"felcli\w*|gorme engel\w*|gozleri gorm\w*|isitm[ie]yor\w*|sagir\w*|protez\w*|baston\w*|koltuk degnek\w*|"
     r"kemoterapi\w*|kanser\w*|ameliyat\w*|(?:dede|babaanne|anneanne|nine)(?:m|miz|si)?\w*|"
@@ -359,6 +372,25 @@ P2_KEYWORDS = re.compile(
     r"(?:a|her|his|my) (?:walker|cane)|frail|grand(?:ma|pa|mother|father|parents?)|nan|nana|seniors?|"
     r"(?:recovering|recent|had|after) (?:\w+ )?surgery)\b"
 )
+# Silence about danger is not an all-clear. A report counts as calm only when it says that people are
+# fine, or only asks for an open area, supplies or directions. Everything else goes to a person first.
+_ALL_WELL_RE = re.compile(
+    r"\b(?:iyiyi[zm]|guvendeyi[zm]|(?:hepimiz|herkes|hepsi|durumumuz|cocuklar) (?:\w+ )?(?:iyi|guvende|saglam)|(?:bir ?sey(?:imiz|im)|sorun(?:umuz)?|sikinti(?:miz)?) yok|"
+    r"(?:yarali|yaralanan)(?:miz|imiz)?\s+(?:da |de )?yok(?! mu)|kimse(?:ye)? (?:\w+ )?(?:yaralanmadi|bir ?sey olmadi)|"
+    r"(?:nobody|no one|none of us) (?:is |was |got |has been )?(?:hurt|injured|trapped)|no injuries|"
+    r"(?:we|i|all|everyone|everybody|both)(?:'re|'m| are| am| is|)(?: \w+){0,4} (?:fine|ok|okay|safe|unhurt|all right|alright|safely)|all good|feeling fine)\b"
+)
+_ONLY_ASKING_RE = re.compile(
+    r"\b(?:(?:toplanma|acik|guvenli) (?:alan|yer)\w*|assembly (?:area|point)s?|open (?:area|space)|cadir (?:alan|kent)\w*|directions|"
+    r"(?:nerede|nerde|nereye|where|which way|is there|how (?:do|can) (?:i|we)|(?:var|acik|uygun|serbest) mi)\b)"
+)
+_BUT_RE = re.compile(r"\b(?:ama|fakat|ancak|yalniz|lakin|but|however|except|although|though)\b")
+
+
+def _sounds_calm(folded: str) -> bool:
+    return bool(_ALL_WELL_RE.search(folded) or _ONLY_ASKING_RE.search(folded)) and not _BUT_RE.search(folded)
+
+
 _NEGATED_NEED_RE = re.compile(r"\bhasta(?:miz)?\s+yok\b(?!\s+mu)")
 COORD_PAIR_RE = re.compile(r"\b(-?\d{1,2}\.\d{3,8})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,8})\b")
 _TR_NUMBER_WORDS = {
@@ -541,12 +573,12 @@ def _extract_location(
 
 # "Kartal'dan Pendik'e yuruduk", "walked from Fatih to Sisli": the caller has arrived at the second place.
 _ARRIVED_TR_RE = re.compile(r"\s*[a-z]+'?(?:ya|ye|a|e)\s+(?:\w+\s+)?(?:yuruduk|yurudum|geldi[km]|geldim|vardi[km]|ulasti[km]|kacti[km]|gecti[km])\b")
-_LEFT_EN_RE = re.compile(r"\b(?:walked|came|moved|got|arrived|escaped|ran|drove) (?:\w+ )?from $")
+_LEFT_EN_RE = re.compile(r"\b(?:walked|came|moved|got|arrived|escaped|ran|drove) (?:\w+ )?from $|\bfrom $")
 
 
 def _left_behind(folded: str, match: re.Match[str]) -> bool:
     if _LEFT_EN_RE.search(folded, 0, match.start()):
-        return bool(re.match(r" to\b", folded[match.end():]))
+        return bool(re.match(r" (?:to|(?:we|i) (?:have |just )?(?:reached|got to|arrived (?:at|in)))\b", folded[match.end():]))
     return bool(re.search(r"[dt][ae]n$", match[0]) and _ARRIVED_TR_RE.match(folded, match.end()))
 
 
@@ -661,8 +693,8 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         priority = "P3_GENERAL_EVAC"
         summary = "Standard evacuation request; route to nearest shelter with sufficient capacity."
 
-    if not is_p1:
-        # Reports describe danger in more ways than any word list covers, so silence is not an all-clear.
+    confirm_no_danger = not is_p1 and not _sounds_calm(folded)
+    if confirm_no_danger:
         summary += " No danger word was found. Ask whether anyone is hurt or trapped before treating it as safe."
 
     resolved_lat, resolved_lng, district, estimated, recognized = _extract_location(cleaned, lat=lat, lng=lng)
@@ -700,7 +732,7 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         location_recognized=recognized,
         places_mentioned=places,
         spelling_fixes=spelling_fixes,
-        confirm_no_danger=not is_p1,
+        confirm_no_danger=confirm_no_danger,
         raw_report=cleaned[:500],
         summary=summary,
     )
@@ -1000,6 +1032,10 @@ def dispatch_evacuation(
             "lng": report["lng"],
         }
         return result if dry_run else {**result, "held": "needs_rescue_team"}
+
+    if report.get("confirm_no_danger") and not dry_run:
+        # It may be a life threat in words we do not know. A person asks before a vehicle is sent.
+        return {**result, "held": "ask_about_danger"}
 
     base_url = (dispatch_base_url or os.environ.get("TAKSI_TELSIZ_URL", "")).rstrip("/")
     result["dry_run"] = bool(dry_run or not base_url)
