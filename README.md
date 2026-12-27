@@ -26,7 +26,7 @@ flowchart LR
 
 The hand-over can be tried end to end without sending anyone:
 
-1. Run a report, then press **Send to the drill desk**. Only the priority, number of people, wheelchair need, location and assembly area go to TaksiTelsiz, never the report text. A life threat in a report that a person ran is sent by itself after 10 seconds, unless they press **Stop**. A report run by the assistant is never sent this way: it still needs the visitor's consent on both sites.
+1. Run a report, then press **Send to the drill desk**. Only the priority, number of people, wheelchair need, location and assembly area go to TaksiTelsiz, never the report text. A life threat in a report that a person ran is sent by itself after 10 seconds, unless they press **Stop**. A report run by the assistant is never sent this way: it still needs the visitor's consent on both sites. Drills sent from one browser tab share the simulated teams: a busy team is not asked again, and a request waits in a queue until a team is free. **All teams and the queue** shows the whole list.
 2. Open the team screen in a second tab or on a phone (QR code) and press **Accept**. The status on this page changes.
 3. If nobody accepts within 10 seconds, the request moves to the next unit. Every step is listed with its time.
 
@@ -55,6 +55,7 @@ BigQuery holds 3,136 Istanbul areas: 12 checked parks and 3,124 AFAD records as 
 ```bash
 python -B -m unittest discover -s tests -v
 node --test tests/drill_panel.test.mjs
+node --test tests/drill_queue.test.mjs
 python -B eval_benchmark.py
 python -B server.py
 ```

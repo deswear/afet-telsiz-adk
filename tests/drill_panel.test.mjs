@@ -46,7 +46,7 @@ test("a life threat run by a person is sent once after 10 seconds", () => {
   wait(9);
   assert.deepEqual(sent, []);
   wait(1);
-  assert.deepEqual(sent, [P1]);
+  assert.deepEqual(sent.map(({ exercise_id, ...request }) => request), [P1]);
   assert.equal(root.part("[data-drill=countdown]").hidden, true);
   wait(30);
   assert.equal(sent.length, 1);

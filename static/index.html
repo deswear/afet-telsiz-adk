@@ -132,7 +132,7 @@
     .drill-countdown strong { display: inline-block; min-width: 3.2em; font-size: 1.5rem; font-variant-numeric: tabular-nums; vertical-align: middle; }
     .drill-stop { background: var(--p1); color: #fff; border: 1px solid var(--p1); padding: 10px 28px; border-radius: 4px; font: inherit; font-weight: 700; cursor: pointer; }
     .drill-status { margin: 14px 0 4px; font-weight: 600; }
-    .drill-status.accepted, .drill-status.arrived { color: var(--ok); }
+    .drill-status.accepted, .drill-status.arrived, .drill-status.finished { color: var(--ok); }
     .drill-status.no_answer { color: var(--p1); }
     .drill-links { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 0.88rem; }
     .drill-links a { color: var(--ink); }
@@ -408,7 +408,7 @@
           <div data-drill="live" hidden>
             <p class="drill-status" data-drill="status" role="status"></p>
             <p class="muted" data-drill="help"></p>
-            <p class="drill-links"><a data-drill="team" target="_blank" rel="noopener"></a> <a data-drill="both" target="_blank" rel="noopener"></a></p>
+            <p class="drill-links"><a data-drill="team" target="_blank" rel="noopener"></a> <a data-drill="both" target="_blank" rel="noopener"></a> <a data-drill="teams" target="_blank" rel="noopener" hidden></a></p>
             <ol class="drill-log" data-drill="log"></ol>
           </div>
         </section>

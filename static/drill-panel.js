@@ -6,6 +6,24 @@
 const POLL_MS = 1000;
 // A life threat goes to the simulated rescue team by itself after this long, unless a person stops it.
 const COUNTDOWN_S = 10;
+const EXERCISE_KEY = "afet-drill-exercise";
+
+/** Drills sent from one tab share the simulated teams. The id is random and says nothing about the visitor. */
+function exerciseId() {
+  try {
+    const saved = sessionStorage.getItem(EXERCISE_KEY);
+    if (saved) return saved;
+  } catch {
+    // Without storage every drill gets an exercise of its own.
+  }
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    sessionStorage.setItem(EXERCISE_KEY, id);
+  } catch {
+    // As above.
+  }
+  return id;
+}
 
 const TEXT = {
   en: {
@@ -22,6 +40,7 @@ const TEXT = {
     ended: "This drill has ended.",
     team: "Open the team screen",
     both: "Show both sides and a QR code",
+    teams: "All teams and the queue",
     help: "Accept on the team screen and the status here changes.",
     units: { rescue: "rescue team", vehicle: "evacuation vehicle" },
     simulated: "simulated",
@@ -29,6 +48,8 @@ const TEXT = {
       offered: (unit) => `Waiting for an answer from ${unit}`,
       accepted: (unit) => `${unit} accepted and is on the way`,
       arrived: (unit) => `${unit} has arrived`,
+      finished: (unit) => `${unit} has finished the case`,
+      waiting: (_, position) => `Every team is busy. Number ${position} in the queue`,
       no_answer: () => "No unit accepted in time",
     },
     events: {
@@ -38,6 +59,8 @@ const TEXT = {
       declined: (unit) => `${unit} declined`,
       accepted: (unit) => `${unit} accepted`,
       arrived: (unit) => `${unit} arrived`,
+      finished: (unit) => `${unit} finished and is free again`,
+      waiting: () => "Every team is busy, waiting in the queue",
       no_answer: () => "No unit left to ask",
     },
   },
@@ -55,6 +78,7 @@ const TEXT = {
     ended: "Bu tatbikat sona erdi.",
     team: "Ekip ekranını aç",
     both: "İki tarafı ve QR kodu göster",
+    teams: "Bütün ekipler ve sıra",
     help: "Ekip ekranında kabul edin, buradaki durum değişsin.",
     units: { rescue: "kurtarma ekibi", vehicle: "tahliye aracı" },
     simulated: "temsili",
@@ -62,6 +86,8 @@ const TEXT = {
       offered: (unit) => `Yanıt bekleniyor: ${unit}`,
       accepted: (unit) => `${unit} kabul etti, yolda`,
       arrived: (unit) => `${unit} vardı`,
+      finished: (unit) => `${unit} işi bitirdi`,
+      waiting: (_, position) => `Bütün ekipler meşgul. Sırada ${position}. istek`,
       no_answer: () => "Hiçbir birim zamanında kabul etmedi",
     },
     events: {
@@ -71,6 +97,8 @@ const TEXT = {
       declined: (unit) => `${unit} reddetti`,
       accepted: (unit) => `${unit} kabul etti`,
       arrived: (unit) => `${unit} vardı`,
+      finished: (unit) => `${unit} işi bitirdi, yeniden boşta`,
+      waiting: () => "Bütün ekipler meşgul, sırada bekliyor",
       no_answer: () => "Sorulacak birim kalmadı",
     },
   },
@@ -151,7 +179,7 @@ export class DrillPanel {
       const res = await fetch(`${this.desk}/api/drill/requests`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
+        body: JSON.stringify({ ...request, exercise_id: exerciseId() }),
       });
       const data = await res.json();
       // The visitor may have run another report while this one was on its way.
@@ -168,7 +196,7 @@ export class DrillPanel {
 
   async refresh() {
     const { drill } = this;
-    if (!drill || drill.status === "arrived" || this.message === "ended") return;
+    if (!drill || drill.status === "finished" || this.message === "ended") return;
     try {
       const res = await fetch(`${this.desk}/api/drill/requests/${drill.id}`);
       const data = await res.json();
@@ -202,7 +230,7 @@ export class DrillPanel {
     if (!drill) return;
 
     const status = this.find("[data-drill=status]");
-    const statusText = text.status[drill.status](name(drill.unit));
+    const statusText = text.status[drill.status](name(drill.unit), drill.queue_position);
     if (status.textContent !== statusText) status.textContent = statusText;
     status.className = `drill-status ${drill.status}`;
     this.find("[data-drill=help]").textContent = drill.status === "offered" ? text.help : "";
@@ -211,6 +239,10 @@ export class DrillPanel {
       link.textContent = text[key];
       link.href = `${this.desk}/drill.html#${drill.id}${suffix}`;
     }
+    const teams = this.find("[data-drill=teams]");
+    teams.hidden = !drill.exercise_id;
+    teams.textContent = text.teams;
+    teams.href = `${this.desk}/teams.html#${drill.exercise_id}`;
     const clock = new Intl.DateTimeFormat(this.lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
     this.find("[data-drill=log]").replaceChildren(
       ...drill.log.map((step) => {
