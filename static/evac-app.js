@@ -136,7 +136,8 @@ class EvacPageController {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
   }
 
-  async runEvacuationTriage(reportText) {
+  // byPerson: a visitor ran this report, so a life threat may start the countdown to the drill desk.
+  async runEvacuationTriage(reportText, byPerson = false) {
     const cleaned = String(reportText || "").trim();
     if (!cleaned) {
       return { ok: false, reason: "report_text must not be empty", field: "report_text" };
@@ -145,6 +146,8 @@ class EvacPageController {
     const statusText = this._el("statusText");
     if (input) input.value = cleaned;
     if (statusText) statusText.textContent = I18N[this.lang].running;
+    // The plan on screen is about to be replaced, so it must not be sent meanwhile.
+    this.drillPanel?.hold();
 
     try {
       const res = await fetch(`/api/evacuate?report_text=${encodeURIComponent(cleaned)}`, {
@@ -159,9 +162,9 @@ class EvacPageController {
       this.version += 1;
       this.lastResult = data;
       this.renderEvacResult(data);
-      this.drillPanel?.reset(data.drill_request);
+      this.drillPanel?.reset(data.drill_request, byPerson);
       if (statusText) statusText.textContent = `${data.trace.total_ms} ms`;
-      if (data.triage.ai_check === "pending") this.waitForSecondReading(cleaned, data);
+      if (data.triage.ai_check === "pending") this.waitForSecondReading(cleaned, data, byPerson);
       return {
         ok: true,
         version: this.version,
@@ -181,7 +184,7 @@ class EvacPageController {
   }
 
   // The word-list result is already on screen. Replace it only if it is still the current one.
-  async waitForSecondReading(reportText, first) {
+  async waitForSecondReading(reportText, first, byPerson) {
     let data = null;
     try {
       const res = await fetch(`/api/evacuate?second_reading=1&report_text=${encodeURIComponent(reportText)}`);
@@ -193,7 +196,7 @@ class EvacPageController {
     if (data && data.triage.ai_raised) {
       this.version += 1;
       this.lastResult = data;
-      this.drillPanel?.reset(data.drill_request);
+      this.drillPanel?.reset(data.drill_request, byPerson);
     } else {
       this.lastResult = { ...first, triage: { ...first.triage, ...(data?.triage || { ai_check: "unavailable" }) } };
     }
@@ -778,7 +781,7 @@ class EvacPageController {
         const input = this._el("reportInput");
         if (input) input.value = btn.getAttribute("data-text") || "";
         this.switchTab("map");
-        this.runEvacuationTriage(input ? input.value : "");
+        this.runEvacuationTriage(input ? input.value : "", true);
       });
     });
     document.querySelectorAll(".lang-btn").forEach((btn) => {
@@ -788,7 +791,7 @@ class EvacPageController {
       btn.addEventListener("click", () => this.switchTab(btn.getAttribute("data-tab")));
     });
     this._el("runBtn")?.addEventListener("click", () => {
-      this.runEvacuationTriage(this._el("reportInput")?.value || "");
+      this.runEvacuationTriage(this._el("reportInput")?.value || "", true);
     });
     this._el("evalBtn")?.addEventListener("click", () => {
       this.runEvalBenchmark();
