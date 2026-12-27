@@ -27,7 +27,7 @@ Choose one verdict:
 - needs_accessible_transport: no such danger, but someone is old, very young, pregnant, ill or disabled and needs help to move.
 - no_danger: the report makes clear that nobody is in danger and nobody needs help to move.
 - unsure: anything else. Prefer unsure over no_danger.
-Danger words used about something harmless (a TV picture, a barbecue, a figure of speech) are not a life threat."""
+A danger word alone does not make a life threat. Judge what is happening to people now."""
 
 RESPONSE_SCHEMA = {
     "type": "OBJECT",
