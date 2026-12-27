@@ -78,6 +78,47 @@ class AfetTelsizAdkTests(unittest.TestCase):
     def test_people_count_accepts_turkish_suffixes(self) -> None:
         self.assertEqual(triage_emergency_report("Pendik'te göçükte 3 kişiyiz")["people_count"], 3)
 
+    def test_people_count_reads_common_words_for_people(self) -> None:
+        for text, expected in (
+            ("Uskudar disabled 2 elderly need wheelchair evacuation", 2),
+            ("2 yaşlı tahliye bekliyor, Kartal", 2),
+            ("3 children trapped in Kartal", 3),
+            ("4 kids and their teacher, Kartal", 4),
+            ("2 babies in Kartal", 2),
+            ("2 disabled/elderly in Kartal", 2),
+            ("2 pregnant women in Kartal", 2),
+            ("2 wheelchair users in Kartal", 2),
+            ("3 injured in Kartal", 3),
+            ("3 trapped in Kartal", 3),
+            ("4 victims in Kartal", 4),
+            ("6 family members in Kartal", 6),
+            ("3 old people in Kartal", 3),
+            ("5 more people in Kartal", 5),
+            ("10 students in Kartal", 10),
+            ("3 kadın mahsur, Kartal", 3),
+            ("4 erkek mahsur, Kartal", 4),
+            ("10 öğrenci mahsur, Kartal", 10),
+            ("3 ağır yaralı, Kartal", 3),
+            ("2 küçük çocuk, Kartal", 2),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertEqual(result["people_counts_mentioned"], [expected])
+                self.assertEqual(result["people_count"], expected)
+
+    def test_ages_floors_and_distances_are_not_people_counts(self) -> None:
+        for text in (
+            "5 years old child in Kartal",
+            "70 yaşında yaşlı kadın, Kartal",
+            "12 yaşında çocuk mahsur, Kartal",
+            "2 old buildings collapsed in Kartal",
+            "2 katlı bina çöktü, Kartal",
+            "100 metre ileride yangın, Kartal",
+            "2 mental health clinics in Kartal",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["people_counts_mentioned"], [])
+
     def test_several_people_counts_use_the_highest_and_are_flagged(self) -> None:
         for text, counts, expected in (
             ("Kartal'da 2 kişi, hayır 5 kişi mahsur", [2, 5], 5),

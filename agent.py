@@ -223,9 +223,13 @@ P2_KEYWORDS = re.compile(
     r"elderly|disabled|wheelchairs?|pregnant|infants?|child(?:ren)?|vulnerable|mobility)\b"
 )
 COORD_PAIR_RE = re.compile(r"\b(-?\d{1,2}\.\d{3,8})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,8})\b")
+# One describing word may stand between the number and the noun ("3 old people", "3 agir yarali").
 PEOPLE_COUNT_RE = re.compile(
-    r"\b(\d{1,3})\s*(?:(?:kisi|vatandas|yarali|aile|engelli|yasli|hamile|bebek|cocu[kg]|hasta(?!ne))\w*|"
-    r"people|persons?|adults?|child(?:ren)?)\b"
+    r"\b(\d{1,3})\s*(?:(?:more|other|old|young|small|little|family|agir|hafif|kucuk)\s+)?"
+    r"(?:(?:kisi|vatandas|yarali|aile|engelli|yasli|hamile|bebek|cocu[kg]|hasta(?!ne)|kadin|erkek|ogrenci)\w*|"
+    r"people|persons?|adults?|child(?:ren)?|kids?|bab(?:y|ies)|infants?|m[ae]n|wom[ae]n|"
+    r"elderly|seniors?|disabled|pregnant|wheelchair\s+users?|injured|wounded|trapped|"
+    r"victims?|patients?|members?|residents?|students?)\b"
 )
 
 DEFAULT_STATION_COORDS = (41.0369, 28.9850)
