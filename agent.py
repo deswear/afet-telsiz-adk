@@ -235,6 +235,7 @@ DEFAULT_STATION_COORDS = (41.0369, 28.9850)
 class TriageResult:
     priority: str
     people_count: int
+    people_counts_mentioned: list[int]
     requires_accessible_shelter: bool
     district: str
     lat: float
@@ -294,6 +295,11 @@ def _detect_places(text: str) -> list[str]:
     return list(by_district.values())
 
 
+def _detect_people_counts(text: str) -> list[int]:
+    """Return the different numbers of people named in the report, in the order they appear."""
+    return list(dict.fromkeys(max(1, int(m.group(1))) for m in PEOPLE_COUNT_RE.finditer(_fold(text))))
+
+
 def _is_life_threat(report_text: str) -> bool:
     remaining = _NEGATED_THREAT_RE.sub(" ", _fold(report_text))
     return bool(P1_KEYWORDS.search(remaining) or _COLLAPSE_TR_RE.search(report_text))
@@ -306,8 +312,9 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         raise ValueError("report_text must not be empty")
 
     folded = _fold(cleaned)
-    count_match = PEOPLE_COUNT_RE.search(folded)
-    people_count = max(1, int(count_match.group(1))) if count_match else 1
+    people_counts = _detect_people_counts(cleaned)
+    # "2 people, no, 5 people": the highest number is the safe one, because it sets the shelter capacity.
+    people_count = max(people_counts, default=1)
 
     is_p1 = _is_life_threat(cleaned)
     is_p2 = bool(P2_KEYWORDS.search(folded))
@@ -334,9 +341,15 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
             " Location not recognised: the coordinates and shelters are a Taksim placeholder. "
             "Ask for the district or coordinates before routing anyone."
         )
+    if len(people_counts) > 1:
+        summary += (
+            f" More than one number of people mentioned ({', '.join(map(str, people_counts))}): the highest, "
+            f"{people_count}, is used. Confirm the total with the caller."
+        )
     result = TriageResult(
         priority=priority,
         people_count=people_count,
+        people_counts_mentioned=people_counts,
         requires_accessible_shelter=is_p2,
         district=district or "unknown",
         lat=resolved_lat,

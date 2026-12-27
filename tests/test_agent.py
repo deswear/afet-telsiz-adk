@@ -78,6 +78,35 @@ class AfetTelsizAdkTests(unittest.TestCase):
     def test_people_count_accepts_turkish_suffixes(self) -> None:
         self.assertEqual(triage_emergency_report("Pendik'te göçükte 3 kişiyiz")["people_count"], 3)
 
+    def test_several_people_counts_use_the_highest_and_are_flagged(self) -> None:
+        for text, counts, expected in (
+            ("Kartal'da 2 kişi, hayır 5 kişi mahsur", [2, 5], 5),
+            ("2 people trapped in Kartal, sorry, 5 people", [2, 5], 5),
+            ("3 yaralı var, toplam 10 kişiyiz, Kartal", [3, 10], 10),
+            ("Kartal'da 5 kişi, pardon 2 kişi", [5, 2], 5),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertEqual(result["people_counts_mentioned"], counts)
+                self.assertEqual(result["people_count"], expected)
+                self.assertIn("More than one number of people mentioned", result["summary"])
+
+    def test_one_or_no_people_count_is_not_flagged(self) -> None:
+        for text, counts, expected in (
+            ("Kartal'da 3 kişiyiz, 3 kişi de mahsur", [3], 3),
+            ("Kartal'da enkaz altındayız", [], 1),
+        ):
+            with self.subTest(text=text):
+                result = triage_emergency_report(text)
+                self.assertEqual(result["people_counts_mentioned"], counts)
+                self.assertEqual(result["people_count"], expected)
+                self.assertNotIn("More than one number", result["summary"])
+
+    def test_corrected_people_count_sets_the_shelter_capacity(self) -> None:
+        with patch("agent.query_nearest_shelters", wraps=query_nearest_shelters) as query:
+            run_evacuation_pipeline("Kartal'da 2 kişi, hayır 5 kişi mahsur", dry_run=True)
+        self.assertEqual(query.call_args_list[0].kwargs["min_capacity"], 5)
+
     def test_all_39_districts_are_recognised_on_the_correct_side(self) -> None:
         anatolia = [
             "Adalar", "Ataşehir", "Beykoz", "Çekmeköy", "Kadıköy", "Kartal", "Maltepe", "Pendik", "Sancaktepe",
