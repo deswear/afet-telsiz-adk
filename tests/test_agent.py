@@ -755,5 +755,64 @@ class AfetTelsizAdkTests(unittest.TestCase):
             thread.join(timeout=3)
 
 
+class ThreatByKindTests(unittest.TestCase):
+    """Danger described without the plain words "trapped", "injured" or "fire"."""
+
+    def assert_priority(self, priority, reports):
+        for report in reports:
+            with self.subTest(report=report):
+                self.assertEqual(triage_emergency_report(report)["priority"], priority)
+
+    def test_danger_in_other_words_is_a_life_threat(self):
+        self.assert_priority("P1_LIFE_THREAT", [
+            # Fire
+            "Alt katta alevler var, Kartal", "perdeler yanıyor yetişin", "the kitchen is on fire", "flames in the stairwell",
+            # Heart, stroke, seizure
+            "babam felç geçiriyor galiba", "sara nöbeti geçiriyor", "her face is drooping and speech is slurred",
+            "hart atack please come", "oksijen tüpü bitti", "nabzı yok", "his chest feels tight",
+            # Breathing
+            "hava alamıyor morardı", "her throat is closing up", "çocuğun boğazına lokma kaçtı", "he turned blue",
+            # Wounds, falls
+            "kafası yarıldı", "kanlar içinde", "blood everywhere", "parmağı koptu", "balkondan düştü", "she fell from the roof",
+            "bıçaklandı", "somebody got shot", "elini yaktı kötü yanık var",
+            # Water, electricity, blast
+            "sel sularına kapıldılar", "arabanın çatısındayız su çok hızlı", "the water keeps rising", "two men are drowning",
+            "cereyana kapıldı", "he was electrocuted", "tüp patladı", "there was an explosion",
+            # Caught inside
+            "asansörde kaldık", "ayağı kolonun altında sıkıştı", "sesler geliyor betonun altından", "someone is screaming below the slab",
+            "my arm is pinned", "door is jammed we can't leave",
+            # Birth, poisoning, not responding
+            "doğum başladı", "suyu geldi sancısı var", "my wife is in labor", "the baby is coming now", "bir kutu ilaç içti",
+            "he took too many pills", "yerde hareketsiz yatıyor", "kendine gelmiyor", "he is not responding", "babam ölüyor",
+            "please send an ambulance",
+        ])
+
+    def test_harmless_uses_of_danger_words_are_not_life_threats(self):
+        self.assert_priority("P3_GENERAL_EVAC", [
+            "Ambulansa gerek yok, sadece çadır lazım", "we don't need an ambulance, just a ride", "ışıklar yanıyor, evdeyiz",
+            "trafik sıkıştı, yürüyoruz", "alev yok, duman yok, dışarıdayız", "no flames, no blood, we are all fine",
+            "lastik patladı, yolda bekliyoruz", "my phone is dying, where is the park", "durum kontrol altında, park nerede",
+            "ağacın altında bekliyoruz", "geri dönüyoruz, yol açık mı", "çok kişi vardı, park doluydu", "köyde hava iyi oluyor",
+            "patlama olmadı, iyiyiz", "the shelter fell short of blankets", "we are out of the water bottles",
+        ])
+
+    def test_more_people_who_need_accessible_transport(self):
+        self.assert_priority("P2_VULNERABLE_EVAC", [
+            "babaannem demans", "my wife is 8 months along", "need diapers and baby formula", "my father is blind",
+            "yenidoğanımız var", "annem kemoterapi görüyor", "she uses a walker", "eşim felçli, taşınması lazım",
+        ])
+
+    def test_people_count_without_a_noun(self):
+        self.assertEqual(triage_emergency_report("we are 7, at the park")["people_count"], 7)
+        self.assertEqual(triage_emergency_report("there are 4 of us")["people_count"], 4)
+        self.assertEqual(triage_emergency_report("we are 5 minutes away")["people_count"], 1)
+
+    def test_place_left_behind_is_not_the_location(self):
+        self.assertEqual(triage_emergency_report("Kartal'dan Pendik'e yürüdük")["district"], "pendik")
+        self.assertEqual(triage_emergency_report("we walked from Fatih to Sisli")["district"], "sisli")
+        # Still on the way or not said: ask.
+        self.assertFalse(triage_emergency_report("Kartal'dan Pendik'e gitmek istiyoruz")["location_recognized"])
+
+
 if __name__ == "__main__":
     unittest.main()

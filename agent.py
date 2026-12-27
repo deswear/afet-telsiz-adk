@@ -240,6 +240,89 @@ P1_KEYWORDS = re.compile(
     r"(?:ust|uzer)\w* (?:\w+ )?(?:dustu|yikil\w*|devril\w*)|stuck|(?:can'?t|cannot|can not) (?:get|come) out|"
     r"(?:roof|wall|ceiling|building|balcony)s? (?:\w+ )?(?:fell|fallen|gave way))\b"
 )
+# Signs of danger by kind, for reports that never say "trapped", "injured" or "fire".
+_THREAT_SIGNS = {
+    "fire": (
+        r"alev(?:ler)?\w*|tutus(?:tu|uyor|mus)\w*|on fire|flames?|blaz(?:e|ing)|burn(?:t|s|ed)|yanik(?:lar\w*|lari)?|yaniyoruz|"
+        r"(?<!isik )(?<!isiklar )(?<!isiklari )(?<!lamba )(?<!lambalar )(?<!elektrik )(?<!elektrikler )(?<!hala )yaniyor(?:lar)?"
+    ),
+    "heart_and_brain": (
+        r"felc\s+(?:\w+\s+)?(?:gec\w*|ol(?:du|uyor))|inme\s+(?:indi|gecir\w*)|nobet(?:i|ler)?\s+gecir\w*|havale gecir\w*|"
+        r"kriz(?:i|e)?\s+(?:gecir\w*|gir\w*|gel\w*)|nabz?[iu]?\w* (?:yok|al[iu]nm\w*|at[mi]\w*|dur\w*|zayif\w*)|sekeri (?:cok )?dustu|"
+        r"koma(?:da|ya|si\w*)|konusam[iu]yor|agzi (?:yamul\w*|kay\w*)|yuzu\w* (?:kay\w*|yamul\w*)|"
+        r"(?:having|had|has|like|think\w*) (?:it'?s )?(?:a |an )?(?:\w+ )?stroke|slurr\w*|face (?:is |has )?(?:\w+ )?droop\w*|droopy|"
+        r"cardiac|heart (?:has |have )?(?:just )?(?:stopped|failure)|(?:no|weak|find (?:a|his|her|the)) pulse|convuls\w*|"
+        r"having (?:a )?fits?|chest (?:is |feels |really |so )*(?:tight\w*|hurt\w*|crushing)|in a coma|diabetic shock"
+    ),
+    "breathing": (
+        r"(?:hava|soluk) (?:alam\w*|yok)|soluyam\w*|solunum\w*|morar\w*|astim (?:krizi|atag\w*)|alerjik sok|anafila\w*|"
+        r"(?:bogaz|nefes boru)\w* (?:\w+ ){0,3}(?:kac(?:ti|mis)|takil\w*|sis\w*|tikan\w*)|"
+        r"(?:turn(?:ed|ing|s)?|went|going) (?:blue|purple|grey|gray)|(?:lips|face) (?:are |is )?blue|gasp\w*|wheez\w*|suffocat\w*|"
+        r"oksijen\w* (?:\w+ ){0,3}(?:bit\w*|elektrik\w* (?:yok|kesi\w*))|(?:out of|no|low on) oxygen|ventilator|"
+        r"asthma attack|anaphyla\w*|throat (?:is |has )?(?:clos\w*|swell\w*|swollen)|"
+        r"(?:can'?t|cannot|can not) (?:\w+ )?(?:breath|breathe|get (?:any )?air)|out of breath|cpr"
+    ),
+    "wounds_and_falls": (
+        r"kan(?:lar)? (?:revan )?icinde|kan durm\w*|kan[ia]?\s+(?:cok|fiskir\w*|bosal\w*)|kanam\w*|yarildi|yarilmis|"
+        r"(?:parma[gk]|kol|baca[gk]|el|aya[gk])\w* kop(?:tu|mus|uyor)|kirik (?:var|kemik)|kemig\w*|"
+        r"(?:kafa|bas)(?:si|sini|ini|imi|ina|i|ima)? (?:\w+ )?(?:carp\w*|yaril\w*|vur\w*|patla\w*)|(?:araba|arac|kamyon|motor|tren)\w* (?:carpti|ezdi)|"
+        r"ezil(?:di|mis|iyor)\w*|bicakla(?:n|d)\w*|vuruldu\w*|silah\w*|saplan\w*|"
+        r"(?:merdiven|balkon|cati|pencere|kat|agac|duvar|iskele|cukur|kuyu|ucurum)\w*(?:den|dan|ten|tan|ye|ya|a|e) (?:asagi(?:ya)? )?(?:dustu|dusmus|atladi)\w*|"
+        r"(?:pencere|balkon|cati|kat)\w*(?:den|dan|tan) (?:asagi )?atl[ia]y\w*|"
+        r"blood(?:y)?(?! (?:pressure|sugar|type|test|donation|donor))|bleeds?|split open|cracked (?:his|her|my|their)? ?(?:head|skull)|"
+        r"(?:head|skull|spine|spinal|neck|eye|crush) (?:wound|injury|trauma)|hit (?:his|her|my|their) head|deep (?:cut|wound|gash)|gash\w*|"
+        r"amputat\w*|cut off (?:his|her|my) \w+|impaled|stabb\w*|gunshot\w*|gunm[ae]n|(?:been|was|got|is|were) shot|"
+        r"(?:fell|fallen|falling|jumped|jump|jumping) (?:\w+ )?(?:off|from|out of|down|through)|fractur\w*|(?:run over|hit) by (?:a |the )?(?:car|truck|bus|van|train|motorbike)|"
+        r"bone (?:is )?(?:\w+ )?(?:out|showing|visible)|severe(?:ly)? (?:pain|hurt|burn\w*)|unbearable pain"
+    ),
+    "water": (
+        r"(?:su|sular|suyu) (?:\w+ )?(?:yukseli\w*|boyum\w*|bel\w*|bogaz\w*)|sel(?:e| sular\w*| suyu\w*) (?:kapil\w*|gotur\w*|al\w*|sur\w*)|"
+        r"(?:suya|akinti\w*|dalga\w*|denize|nehre|dereye) (?:kapil\w*|dustu|dusmus|gotur\w*)|suruklen\w*|"
+        r"(?:arac|araba|arabanin|aracin|ev|evin|otobusun|minibusun)\w* (?:ust|cati|tepe)(?:un|sin)\w*|(?:catida|catinin ustunde) (?:kald\w*|mahsur|bekl\w*)|"
+        r"(?:water|flood\w*|river) (?:\w+ ){0,2}(?:rising|rises|up to|coming in|getting higher)|drown\w*|swept (?:away|off|into|out)|"
+        r"(?:on|onto) (?:the |our |my |a )?(?:\w+ )?(?:roof|top of (?:the |our |my |a )?(?:car|van|bus|truck))|carried away by|tsunami"
+    ),
+    "electricity_and_blast": (
+        r"(?:elektrik|elektrige|ceryan|cereyan)\w* (?:carp(?!inti)\w*|kapil\w*|tutul\w*)|electrocut\w*|electric(?:al)? shock|live wires?|"
+        r"(?<!lastik )(?<!lastigi )(?<!lastigimiz )(?<!boru )(?<!borusu )patla(?:di|mis|yacak|ma|mada|dan|madan|malar)\w*|"
+        r"explo(?:sion|sions|ded|des|de|ding)|blew up|blown up|blast|chemical (?:spill|leak)"
+    ),
+    "caught_inside": (
+        r"(?:asansor|tunel|metro|bodrum|vagon|oda|banyo|arac|enkaz|bina|arabanin ic)\w*(?:de|da|te|ta) (?:kaldi|kilitli|kapali|sikis)\w*|"
+        r"(?<!trafik )(?<!yol )(?<!yollar )sikis(?:ti|mis|tik|tim|ip|iyor)\w*|kapi\w* (?:\w+ )?(?:acilm[iu]\w*|acam\w*|kilitlen\w*)|"
+        r"(?:beton|kolon|kiris|duvar|moloz|tas|bina|toprak|cati|dolap|merdiven)\w* altin(?:da|dan|dayiz|dayim|dalar)|altindan (?:\w+ ){0,2}ses\w*|"
+        r"(?:komsu|insan|kisi|anne|baba|kardes|cocu[kg]|arkadas|ogl|kiz|es|dede|biri)\w* (?:\w+ )?altin(?:da|dalar|da kaldi)|"
+        r"ses(?:ler|leri|i|ini)? (?:\w+ )?(?:geliyor|duy\w*)|(?:bagir|ciglik|inli|inil)\w*|(?:cikar|kurtar)(?:in|tin) (?:bizi|beni|onu|onlari)|"
+        r"scream\w*|(?:cries|crying|calling|shouting|yelling|voices?|knocking|banging) (?:\w+ ){0,3}(?:under|below|beneath|inside|from|for help)|"
+        r"(?:under|below|beneath|underneath) (?:\w+ ){0,2}(?:concrete|slab|building|wall|bricks?|beam|stairs|ceiling|roof|wreck\w*|ruins|house|column)|"
+        r"pinned|wedged|jammed|trap(?:s|ping)|locked (?:in|inside)|(?:door|exit|window)s? (?:\w+ )?(?:won'?t|will not|doesn'?t|don'?t|can'?t|blocked)|"
+        r"(?:get|pull|dig) (?:us|me|him|her|them) out|rescue (?:us|me|him|her|them)|(?:can'?t|cannot) (?:move|feel) (?:\w+ )?(?:legs?|arms?|body|feet)|mud ?slide|landslide|heyelan\w*"
+    ),
+    "birth": (
+        r"dogur(?!gan)\w*|dogum\w* (?:\w+ )?(?:basl\w*|yap\w*|sanci\w*|gel\w*)|sanci(?:si|lari|lar|lan\w*)\w*|suyu geldi|"
+        r"(?:in|into|going into|having) (?:active )?labou?r|labou?r (?:has )?started|contractions?|waters? (?:just |has |have )?(?:broke|broken)|giving birth|gave birth|"
+        r"baby is (?:\w+ )?(?:coming|crowning)|miscarr\w*|dusuk yap\w*"
+    ),
+    "poison_and_cold": (
+        r"(?:ilac|hap|camasir suyu|deterjan|zehir|asit)\w* (?:\w+ )?(?:ict[iu]|icmis|yuttu|yutmus|al(?:di|mis))|overdos\w*|poison\w*|carbon monoxide|"
+        r"(?:took|taken|swallowed) (?:\w+ ){0,2}(?:pills?|tablets?|bleach|medicine|chemicals?|batter(?:y|ies))|"
+        r"(?:snake|scorpion) bit\w*|yilan (?:sok|isir)\w*|akrep sok\w*|hipotermi\w*|donarak|donmak uzere\w*|hypotherm\w*|fr(?:ozen|eezing) to death|heat ?stroke"
+    ),
+    "not_responding": (
+        r"hareketsiz\w*|hareket etm\w*|kendin(?:de|e|den) (?:degil|gelm\w*|gec(?:ti|mis)\w*)|(?:ses|yanit|karsilik) verm\w*|(?:goz\w*) acm\w*|"
+        r"uyandiram\w*|yig[iu]l\w*|yerde yat\w*|can cekis\w*|olmek uzere\w*|cansiz\w*|ceset\w*|"
+        r"(?:not|isn'?t|aren'?t|stopped|won'?t|doesn'?t|barely) (?:respon\w*|react\w*)|no response from|motionless|lifeless|out cold|unconcious|"
+        r"(?:lying|laying|lies) (?:\w+ )?(?:on|in) (?:the )?(?:ground|floor|street|road|pavement)|"
+        r"(?<!phone )(?<!phone is )(?<!battery )(?<!battery is )(?:dying|(?:going to|gonna|will) die)|(?:is|are|looks?|found|he'?s|she'?s) dead|dead (?:body|bodies|people|person)"
+    ),
+    "asking_for_medics": (
+        r"ambulances?|paramedics?|medical emergency|(?:save|help) (?:his|her|my \w+'?s?) life|save (?:us|him|her|them|me)|"
+        r"(?:acil|hemen) (?:doktor|saglikci)|saglik ekib\w*|kurtarma ekib\w*"
+    ),
+}
+THREAT_SIGNS_RE = re.compile(r"\b(?:" + "|".join(_THREAT_SIGNS.values()) + r")\b")
+# "ölüyor" (dying) and "oluyor" (happening), "donuyor" (freezing) and "dönüyor" (turning back) fold alike.
+_DYING_TR_RE = re.compile(r"\böl(?:üyor|dü|müş|ecek)\w*|\bdonuyor(?:uz|um|lar)\b", re.IGNORECASE)
 # "çöktü" (collapsed) and "çoktu" (there were many) fold to the same ASCII, so check the original spelling.
 _COLLAPSE_TR_RE = re.compile(r"\bçök\w*", re.IGNORECASE)
 # Only a threat word that is itself negated is dropped. Missing help ("no ambulance", "no fire truck")
@@ -253,13 +336,28 @@ _NEGATED_THREAT_RE = re.compile(
     r"|\byangin\s+(?:\w+\s+)?sondu(?:ruldu)?\b"
     r"|\b(?:no\s*one|nobody|none\s+of\s+us)\s+(?:is\s+|was\s+|got\s+)?(?:hurt|injured|wounded|trapped)\b"
     r"|\b(?:no|not)\s+(?:any\s+)?(?:smoke|hurt)\b"
+    r"|\b(?:no|not|without|zero)\s+(?:any\s+|more\s+)?(?:flames?|blood|burns?|explosions?|flood\w*|screaming)\b"
+    r"|\b(?:alev(?:ler)?|patlama|kan|yanik|kirik|ses|kaza|yarali|sel)\s+(?:da\s+|de\s+|falan\s+|filan\s+)?(?:yok|olmadi)\b(?!\s+mu)"
+    r"|\b(?:kimse|hickimse|hic kimse)\s+(?:\w+\s+)?(?:yaralanmadi|olmedi|mahsur\s+degil|altinda\s+(?:degil|kalmadi)|yarali\s+degil)"
+    # Help that is declined
+    r"|\bambulans\w*\s+(?:\w+\s+)?(?:(?:gerek|luzum|ihtiyac\w*)\s+(?:yok|kalmadi)|(?:lazim|gerekli)\s+degil|istemiyor\w*|gerekm\w*)"
+    r"|\b(?:don'?t|do\s+not|doesn'?t|didn'?t)\s+(?:\w+\s+)?(?:need|want|require|send)\s+(?:\w+\s+){0,2}(?:ambulances?|paramedics?|rescue)"
+    r"|\bno\s+need\s+(?:for|to\s+send)\s+(?:\w+\s+){0,2}(?:ambulances?|paramedics?|rescue)"
+    r"|\b(?:fires?|flames?|blaze)\s+(?:is|are|was|were)\s+(?:\w+\s+)?(?:out|put\s+out|extinguished)\b"
     # The place, not a fire
     r"|\byangin\s+merdiven\w*|\bfire\s+(?:escape|exit|station)s?\b"
 )
 P2_KEYWORDS = re.compile(
     r"\b(?:engelli\w*|yasli\w*|tekerlekli|hamile\w*|bebek\w*|cocu[kg]\w*|kronik|hasta(?!ne)\w*|"
     r"yuruyem\w*|yatalak\w*|insulin\w*|diyaliz\w*|dialysis|bedridden|(?:can'?t|cannot|can not|unable to) walk|"
-    r"elderly|disabled|wheelchairs?|pregnant|infants?|child(?:ren)?|vulnerable|mobility)\b"
+    r"elderly|disabled|wheelchairs?|pregnant|infants?|child(?:ren)?|vulnerable|mobility|"
+    r"yenidogan\w*|lohusa\w*|gebe\w*|bebe\w*|mama(?:si|ya)?|alzheimer\w*|demans\w*|bunama\w*|otizm\w*|otisti\w*|"
+    r"felcli\w*|gorme engel\w*|gozleri gorm\w*|isitm[ie]yor\w*|sagir\w*|protez\w*|baston\w*|koltuk degnek\w*|"
+    r"kemoterapi\w*|kanser\w*|ameliyat\w*|(?:dede|babaanne|anneanne|nine)(?:m|miz|si)?\w*|"
+    r"bab(?:y|ies)|newborns?|toddlers?|kids?|diapers?|expecting|months? along|due (?:any day|next week|soon)|breastfeed\w*|"
+    r"blind|deaf|dementia|alzheimer'?s?|autis\w*|down syndrome|paraly[sz]ed|diabetic|cancer|chemo\w*|crutches|walking stick|"
+    r"(?:a|her|his|my) (?:walker|cane)|frail|grand(?:ma|pa|mother|father|parents?)|nan|nana|seniors?|"
+    r"(?:recovering|recent|had|after) (?:\w+ )?surgery)\b"
 )
 _NEGATED_NEED_RE = re.compile(r"\bhasta(?:miz)?\s+yok\b(?!\s+mu)")
 COORD_PAIR_RE = re.compile(r"\b(-?\d{1,2}\.\d{3,8})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,8})\b")
@@ -300,6 +398,11 @@ PEOPLE_COUNT_RE = re.compile(
     rf"\b(?:(?P<digits>\d{{1,3}})\s*(?:{_TR_PEOPLE}|{_EN_PEOPLE})"
     rf"|(?P<tr>{_TR_NUMBER})\s+{_TR_PEOPLE}|(?P<en>{_EN_NUMBER})\s+{_EN_PEOPLE})\b"
 )
+# "we are 7, at the park" and "there are 4 of us", but not "we are 5 minutes away".
+_GROUP_SIZE_RE = re.compile(
+    rf"\bwe(?:'re| are) (?:(?P<digits>\d{{1,3}})|(?P<en>{_EN_NUMBER}))(?=\s*(?:[,;!?]|\.(?!\d)|$))"
+    rf"|\b(?:(?P<digits2>\d{{1,3}})|(?P<en2>{_EN_NUMBER})) of us\b"
+)
 # "3 people trapped, no, 5": a bare number counts only right after a correction word and before a pause.
 # "no" needs its comma, because "No 5" is a street number.
 _CORRECTION_RE = re.compile(
@@ -324,11 +427,12 @@ _GROUP_LINK_RE = re.compile(r"\s*(?:,|,?\s*(?P<and>and|ve))\s*")
 _TYPO_WORDS = (
     "enkaz", "enkazda", "altinda", "yarali", "yaralandi", "yaralilar", "yangin", "yanginda", "kanama", "kaniyor",
     "yikildi", "coktu", "mahsur", "bayildi", "baygin", "bilinci", "duman", "imdat", "nefes",
+    "apartman", "alevler", "ambulans", "patlama", "sikisti",
     "tekerlekli", "engelli", "hamile", "yuruyemiyor",
     "trapped", "collapsed", "bleeding", "injured", "wounded", "burning", "buried", "rubble", "unconscious",
-    "breathing", "smoke", "building", "wheelchair", "pregnant", "elderly", "disabled", "people", "children",
+    "breathing", "smoke", "fire", "flames", "heart", "attack", "ambulance", "stroke", "explosion", "building", "wheelchair", "pregnant", "elderly", "disabled", "people", "children",
 )
-_NOT_TYPOS = frozenset({"yararli", "nefis", "tapped", "breeding", "coktur", "damad", "dumani"})
+_NOT_TYPOS = frozenset({"yararli", "nefis", "tapped", "breeding", "coktur", "damad", "dumani", "fired", "fibre", "heat", "hear", "hearth"})
 _DISTRICT_ENDINGS = ("", "da", "de", "ta", "te", "dan", "den", "nda", "nde", "dayiz", "deyiz", "ndayiz", "ndeyiz")
 _TYPO_TARGETS: dict[str, list[tuple[str, int]]] = {}
 for _word, _stem_length in [(w, len(w)) for w in _TYPO_WORDS] + [
@@ -435,10 +539,24 @@ def _extract_location(
     return DEFAULT_STATION_COORDS[0], DEFAULT_STATION_COORDS[1], "", True, False
 
 
+# "Kartal'dan Pendik'e yuruduk", "walked from Fatih to Sisli": the caller has arrived at the second place.
+_ARRIVED_TR_RE = re.compile(r"\s*[a-z]+'?(?:ya|ye|a|e)\s+(?:\w+\s+)?(?:yuruduk|yurudum|geldi[km]|geldim|vardi[km]|ulasti[km]|kacti[km]|gecti[km])\b")
+_LEFT_EN_RE = re.compile(r"\b(?:walked|came|moved|got|arrived|escaped|ran|drove) (?:\w+ )?from $")
+
+
+def _left_behind(folded: str, match: re.Match[str]) -> bool:
+    if _LEFT_EN_RE.search(folded, 0, match.start()):
+        return bool(re.match(r" to\b", folded[match.end():]))
+    return bool(re.search(r"[dt][ae]n$", match[0]) and _ARRIVED_TR_RE.match(folded, match.end()))
+
+
 def _detect_places(text: str) -> list[str]:
     """Return the places named in the report, one per district, in the order they appear."""
     by_district: dict[str, str] = {}
-    for match in _DISTRICT_RE.finditer(_read_report(text)[0]):
+    folded = _read_report(text)[0]
+    for match in _DISTRICT_RE.finditer(folded):
+        if _left_behind(folded, match):
+            continue
         place = match.group(1)
         by_district.setdefault(_PARENT_DISTRICT.get(place, place), place)
     return list(by_district.values())
@@ -502,13 +620,23 @@ def _detect_people(text: str) -> tuple[int, list[int]]:
         correction = _CORRECTION_RE.match(folded, match.end())
         if correction:
             counts.append(_matched_number(correction))
+    for match in _GROUP_SIZE_RE.finditer(folded):
+        phrase = match["digits"] or match["digits2"]
+        number = int(phrase) if phrase else _number_from_words(match["en"] or match["en2"])
+        if number > 1:
+            counts.append(number)
     # The highest number is the safe one, because it sets the shelter capacity.
     return max([1, group_total, *counts]), list(dict.fromkeys(counts))
 
 
 def _is_life_threat(report_text: str) -> bool:
     remaining = _NEGATED_THREAT_RE.sub(" ", _read_report(report_text)[0])
-    return bool(P1_KEYWORDS.search(remaining) or _COLLAPSE_TR_RE.search(report_text))
+    return bool(
+        P1_KEYWORDS.search(remaining)
+        or THREAT_SIGNS_RE.search(remaining)
+        or _COLLAPSE_TR_RE.search(report_text)
+        or _DYING_TR_RE.search(report_text)
+    )
 
 
 def triage_emergency_report(report_text: str, lat: float | None = None, lng: float | None = None) -> dict[str, Any]:
