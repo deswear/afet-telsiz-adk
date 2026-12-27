@@ -605,6 +605,13 @@ class EvacPageController {
             ? `${p.split("_")[0]} → Konum anlaşılamadı. İlçe adı ya da koordinat ekleyin. Haritadaki Taksim yalnız yer tutucudur, yönlendirme için kullanmayın.`
             : `${p.split("_")[0]} → Location not recognised. Add a district or coordinates. Taksim on the map is only a placeholder, do not route to it.`;
       }
+      const counts = data.triage.people_counts_mentioned || [];
+      if (counts.length > 1) {
+        banner.textContent +=
+          this.lang === "tr"
+            ? ` · Birden fazla kişi sayısı geçiyor (${counts.join(", ")}), en yükseği alındı. Toplamı teyit edin.`
+            : ` · More than one number of people mentioned (${counts.join(", ")}), the highest is used. Confirm the total.`;
+      }
     }
 
     const setTxt = (id, v) => {
