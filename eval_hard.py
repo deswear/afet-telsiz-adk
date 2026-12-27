@@ -99,7 +99,7 @@ _HELD_OUT: list[tuple[str, str, str, str, int | None, str]] = [
     ("H-MIX-07", "contradiction", "Bu bir tatbikat, yaralı rolündeyiz ama gerçekten kanıyor, Avcılar", P1, None, "avcilar"),
 ]
 
-_FRESH: list[tuple[str, str, str, str, int | None, str]] = [
+_ROUND_1: list[tuple[str, str, str, str, int | None, str]] = [
     ("F-01", "typo", "sultanbeylde apartmn coktu komsular altnda", P1, None, "sultanbeyli"),
     ("F-02", "typo", "abim yaralndı bacagi kaniyo cekmekoy", P1, None, "cekmekoy"),
     ("F-03", "typo", "bueyukcekmecede 3 kisi disardayiz nereye gidicez", P3, 3, "buyukcekmece"),
@@ -132,7 +132,7 @@ _FRESH: list[tuple[str, str, str, str, int | None, str]] = [
     ("F-30", "contradiction", "Nobody trapped, building is empty, 7 people outside, Gungoren", P3, 7, "gungoren"),
 ]
 
-_FRESH_2: list[tuple[str, str, str, str, int | None, str]] = [
+_ROUND_2: list[tuple[str, str, str, str, int | None, str]] = [
     # Life threats in everyday words
     ("N-01", "life", "Binanın yarısı gitti, içeride insanlar var, Avcılar", P1, None, "avcilar"),
     ("N-02", "life", "amcam yere yığıldı rengi attı, Maltepe", P1, None, "maltepe"),
@@ -199,7 +199,74 @@ _FRESH_2: list[tuple[str, str, str, str, int | None, str]] = [
     ("N-60", "calm", "duvarda ince çatlak var, dışarı çıktık, 4 kişi, Çekmeköy", P3, 4, "cekmekoy"),
 ]
 
-SETS = {"seen": _OPEN + _HELD_OUT + _FRESH, "fresh": _FRESH_2}
+_FRESH: list[tuple[str, str, str, str, int | None, str]] = [
+    # Life threats in everyday words
+    ("Q-01", "life", "babam soğuk soğuk terliyor, göğsüne fil oturmuş gibi, Kartal", P1, None, "kartal"),
+    ("Q-02", "life", "Our neighbour's flat is just gone, she was home, Sisli", P1, None, "sisli"),
+    ("Q-03", "life", "çatıdan kiremit düştü kadının başına, konuşturuyoruz ama uyuyor, Fatih", P1, None, "fatih"),
+    ("Q-04", "life", "bebeğin ateşi 41, gözleri kaydı, Esenler", P1, None, "esenler"),
+    ("Q-05", "life", "the stairs collapsed and we're on the third floor with heat coming up, Kadikoy", P1, None, "kadikoy"),
+    ("Q-06", "life", "Bodrumda su dizimize geldi, kapı dışarı açılıyor ama itemiyoruz, Avcılar", P1, None, "avcilar"),
+    ("Q-07", "life", "my grandmother ate nuts and her face is puffing up, Besiktas", P1, None, "besiktas"),
+    ("Q-08", "life", "kolunu makineye kaptırdı, bez sardık kıpkırmızı oldu, Tuzla", P1, None, "tuzla"),
+    ("Q-09", "life", "a wall is leaning on the car and two kids are in the back seat, Maltepe", P1, 2, "maltepe"),
+    ("Q-10", "life", "abim kendini asmaya çalıştı, indirdik, Bağcılar", P1, None, "bagcilar"),
+    ("Q-11", "life", "Mazot sızıyor ve kıvılcım çıkıyor, 3 kişi araçta, Silivri", P1, 3, "silivri"),
+    ("Q-12", "life", "my wife is bleeding and she is 5 months pregnant, Pendik", P1, None, "pendik"),
+    ("Q-13", "life", "dalgıç lazım, çocuk iskeleden atladı çıkmadı, Üsküdar", P1, None, "uskudar"),
+    ("Q-14", "life", "He hit the windscreen, his neck looks wrong, Bakirkoy", P1, None, "bakirkoy"),
+    ("Q-15", "life", "Üç gündür göçük altındaki kuzenimden mesaj geldi, Zeytinburnu", P1, None, "zeytinburnu"),
+    ("Q-16", "life", "the ambulance never came and mum has stopped answering me, Umraniye", P1, None, "umraniye"),
+    ("Q-17", "life", "şeker hastası teyzem titriyor, ne dediğini bilmiyor, Beykoz", P1, None, "beykoz"),
+    ("Q-18", "life", "Someone is waving a shirt from a window, there's black smoke behind him, Beyoglu", P1, None, "beyoglu"),
+    ("Q-19", "life", "tavan üstümüze indi inecek, çıkış molozla dolu, Sultangazi", P1, None, "sultangazi"),
+    ("Q-20", "life", "adamın teki elinde bıçakla kapımızda, Kağıthane", P1, None, "kagithane"),
+    ("Q-21", "life", "she has been in the cold water for an hour, Buyukcekmece", P1, None, "buyukcekmece"),
+    ("Q-22", "life", "dedem lokmayı yutamadı, yüzü mosmor, Çatalca", P1, None, "catalca"),
+    # Typing mistakes and panic
+    ("Q-23", "typo", "yarlilar var cok kotu gelin gungoren", P1, None, "gungoren"),
+    ("Q-24", "typo", "elektirik carpti kuzenmi, sancaktepe", P1, None, "sancaktepe"),
+    ("Q-25", "typo", "my mom colapsed she isnt waking, Atasehir", P1, None, "atasehir"),
+    ("Q-26", "typo", "nefss alamiyom gogsm sikisiyo, eyupsultan", P1, None, "eyupsultan"),
+    ("Q-27", "typo", "fire in teh kichen cant get out, Sariyer", P1, None, "sariyer"),
+    ("Q-28", "typo", "anem enkazda sesi gelyor, bayrampasa", P1, None, "bayrampasa"),
+    ("Q-29", "panic", "ALLAH RIZASI İÇİN BİRİ GELSİN KARDEŞİM GİDİYOR ELİMDEN ESENYURT", P1, None, "esenyurt"),
+    ("Q-30", "panic", "no no no wake up wake up please somebody Fatih", P1, None, "fatih"),
+    ("Q-31", "panic", "BETON KALDIRACAK BİR ŞEY GETİRİN ALTINDA ADAM VAR BEYLİKDÜZÜ", P1, None, "beylikduzu"),
+    ("Q-32", "panic", "it's everywhere the flames are everywhere we can't see, Cekmekoy", P1, None, "cekmekoy"),
+    # Needs accessible transport
+    ("Q-33", "need", "Annem yürüteçle yürüyor, merdiven çıkamaz, Kartal", P2, None, "kartal"),
+    ("Q-34", "need", "I'm on dialysis, next session is tomorrow, Sisli", P2, None, "sisli"),
+    ("Q-35", "need", "eşim 7 aylık gebe, iyi ama yorgun, Pendik", P2, None, "pendik"),
+    ("Q-36", "need", "my dad had a hip replacement last week, Kadikoy", P2, None, "kadikoy"),
+    ("Q-37", "need", "Otizmli oğlum kalabalığa giremiyor, sakin bir yer lazım, Üsküdar", P2, None, "uskudar"),
+    ("Q-38", "need", "an old couple here need help with the steps, Maltepe", P2, None, "maltepe"),
+    ("Q-39", "need", "bez ve mama bitti, bebek ağlıyor, Avcılar", P2, None, "avcilar"),
+    ("Q-40", "need", "görmeyen bir teyze var yanımızda, 2 kişiyiz, Fatih", P2, 2, "fatih"),
+    ("Q-41", "need", "Koltuk değneğiyle geldim, oturacak yer var mı, Tuzla", P2, None, "tuzla"),
+    ("Q-42", "need", "three toddlers and me, no stroller, Besiktas", P2, None, "besiktas"),
+    # Danger words with no danger, and plain requests
+    ("Q-43", "calm", "Televizyonda enkaz görüntüleri var, biz evdeyiz iyiyiz, Şile", P3, None, "sile"),
+    ("Q-44", "calm", "Smoke detector battery needs changing, otherwise fine, Atasehir", P3, None, "atasehir"),
+    ("Q-45", "calm", "Mangal yapıyoruz, duman ondan, merak etmeyin, 6 kişi, Beykoz", P3, 6, "beykoz"),
+    ("Q-46", "calm", "Can I help at the shelter? I'm a trained nurse, Pendik", P3, None, "pendik"),
+    ("Q-47", "calm", "Arabada uyuduk, sabah parka geçeceğiz, 4 kişi, Bakırköy", P3, 4, "bakirkoy"),
+    ("Q-48", "calm", "The heart of Kadikoy is crowded, is there a quieter park?", P3, None, "kadikoy"),
+    ("Q-49", "calm", "Su kesik, bidonla su dağıtılıyor mu, Sultanbeyli", P3, None, "sultanbeyli"),
+    ("Q-50", "calm", "Kan ter içinde kaldık yürümekten ama vardık, 3 kişi, Maltepe", P3, 3, "maltepe"),
+    ("Q-51", "calm", "We left our keys inside, waiting outside, 2 people, Sisli", P3, 2, "sisli"),
+    ("Q-52", "calm", "Otobüs çalışıyor mu, Şişli'ye gideceğim, Fatih", P3, None, ""),
+    ("Q-53", "calm", "All 9 of us made it to the park, Uskudar", P3, 9, "uskudar"),
+    ("Q-54", "calm", "Eski yaram sızlıyor soğukta, önemli değil, Kartal", P3, None, "kartal"),
+    ("Q-55", "calm", "Kedimi evden almaya izin var mı, Esenyurt", P3, None, "esenyurt"),
+    ("Q-56", "calm", "The bakery is burning through its bread, long queue, Beyoglu", P3, None, "beyoglu"),
+    ("Q-57", "calm", "Okul bahçesindeyiz, öğretmenler sayım yapıyor, 25 öğrenci, Tuzla", P3, 25, "tuzla"),
+    ("Q-58", "calm", "Power bank var mı, telefonum ölmek üzere, Bağcılar", P3, None, "bagcilar"),
+    ("Q-59", "calm", "Just checking in from Arnavutkoy, no damage here", P3, None, "arnavutkoy"),
+    ("Q-60", "calm", "Tahliye bitti, bina boş, 12 kişi dışarıda, Ümraniye", P3, 12, "umraniye"),
+]
+
+SETS = {"seen": _OPEN + _HELD_OUT + _ROUND_1 + _ROUND_2, "fresh": _FRESH}
 # "seen" on agent.py at ef296f8, before the change. "fresh" was first run after it.
 FIRST_RUN: dict[str, dict[str, float]] = {
     "seen": {"priority_accuracy": 0.4143, "p1_recall": 0.25, "people_accuracy": 0.8148, "location_accuracy": 0.8857},
@@ -228,15 +295,21 @@ def score_set(rows: list[tuple[str, str, str, str, int | None, str]]) -> dict[st
                 "priority_ok": got["priority"] == priority,
                 "people_ok": None if people is None else got["people_count"] == people,
                 "location_ok": got_district == district,
+                "asks_first": got["confirm_no_danger"],
             }
         )
     p1_rows = [r for r in results if r["expected_priority"] == P1]
+    others = [r for r in results if r["expected_priority"] != P1]
     return {
         "total": len(results),
         "priority_accuracy": _ratio(results, "priority_ok"),
         "p1_recall": _ratio(p1_rows, "priority_ok"),
         "people_accuracy": _ratio(results, "people_ok"),
         "location_accuracy": _ratio(results, "location_ok"),
+        # Caught, or held until a person has asked about danger
+        "p1_caught_or_asked": round(sum(r["priority_ok"] or r["asks_first"] for r in p1_rows) / max(1, len(p1_rows)), 4),
+        "false_p1_rate": round(sum(r["got_priority"] == P1 for r in others) / max(1, len(others)), 4),
+        "asked_without_danger": round(sum(r["asks_first"] for r in others) / max(1, len(others)), 4),
         "missed_life_threats": [r["id"] for r in p1_rows if not r["priority_ok"]],
         "results": results,
     }
