@@ -127,6 +127,10 @@
 
     .call-line { margin: 0 0 12px; color: var(--p1); font-size: 1.12rem; font-weight: 700; }
     .drill-panel { margin: 18px 0; }
+    .drill-countdown { margin: 10px 0 14px; color: var(--p1); }
+    .drill-countdown p { margin: 0 0 8px; font-weight: 600; }
+    .drill-countdown strong { display: inline-block; min-width: 3.2em; font-size: 1.5rem; font-variant-numeric: tabular-nums; vertical-align: middle; }
+    .drill-stop { background: var(--p1); color: #fff; border: 1px solid var(--p1); padding: 10px 28px; border-radius: 4px; font: inherit; font-weight: 700; cursor: pointer; }
     .drill-status { margin: 14px 0 4px; font-weight: 600; }
     .drill-status.accepted, .drill-status.arrived { color: var(--ok); }
     .drill-status.no_answer { color: var(--p1); }
@@ -395,6 +399,10 @@
         <section id="drillPanel" class="drill-panel" aria-labelledby="drillHeading" hidden>
           <h3 id="drillHeading" class="subhead" data-i18n="secDrill">Try the hand-over with TaksiTelsiz</h3>
           <p class="muted" data-drill="note"></p>
+          <div class="drill-countdown" data-drill="countdown" hidden>
+            <p data-drill="countdown-text" role="status"></p>
+            <p><strong data-drill="seconds" aria-hidden="true"></strong> <button type="button" class="drill-stop" data-drill="stop"></button></p>
+          </div>
           <button type="button" class="primary"></button>
           <span class="muted" data-drill="message" role="status"></span>
           <div data-drill="live" hidden>

@@ -4,12 +4,18 @@
 // by asking that site. Only the fields in `drill_request` leave this page, never the report text.
 
 const POLL_MS = 1000;
+// A life threat goes to the simulated rescue team by itself after this long, unless a person stops it.
+const COUNTDOWN_S = 10;
 
 const TEXT = {
   en: {
     send: "Send to the drill desk",
     again: "Send as a new drill",
     note: "Drill only. The units are simulated and nobody is sent. Only the priority, number of people, location and assembly area are sent, not your text.",
+    countdown: "Life threat. Unless you stop it, this drill goes to the simulated rescue team by itself.",
+    seconds: (n) => `${n} s`,
+    stop: "Stop",
+    stopped: "Stopped. Nothing was sent.",
     sending: "Sending...",
     offline: "The drill desk could not be reached.",
     tooMany: "Too many drills were started from here. Try again in a few minutes.",
@@ -39,6 +45,10 @@ const TEXT = {
     send: "Tatbikat masasına gönder",
     again: "Yeni tatbikat olarak gönder",
     note: "Yalnız tatbikat. Birimler temsilidir, kimse yola çıkmaz. Yazdığınız metin değil, yalnız öncelik, kişi sayısı, konum ve toplanma alanı gönderilir.",
+    countdown: "Hayati tehlike. Durdurmazsanız bu tatbikat temsili kurtarma ekibine kendiliğinden gider.",
+    seconds: (n) => `${n} sn`,
+    stop: "Durdur",
+    stopped: "Durduruldu. Hiçbir şey gönderilmedi.",
     sending: "Gönderiliyor...",
     offline: "Tatbikat masasına ulaşılamadı.",
     tooMany: "Buradan çok fazla tatbikat başlatıldı. Birkaç dakika sonra yeniden deneyin.",
@@ -72,7 +82,8 @@ export class DrillPanel {
     this.desk = "";
     this.lang = "en";
     this.reset(null);
-    this.find("button").addEventListener("click", () => this.send());
+    this.find("button.primary").addEventListener("click", () => this.send());
+    this.find("[data-drill=stop]").addEventListener("click", () => this.stop());
     setInterval(() => this.refresh(), POLL_MS);
   }
 
@@ -80,11 +91,42 @@ export class DrillPanel {
     return this.root.querySelector(selector);
   }
 
-  /** Start over for a new report. Without a known place there is nothing to send. */
-  reset(request) {
+  /**
+   * Start over for a new report. Without a known place there is nothing to send.
+   * `byPerson` is true when a visitor ran the report. Only then may a life threat be sent by the
+   * countdown: a report run by the assistant or on page load still needs a click or a consent.
+   */
+  reset(request, byPerson = false) {
+    this.cancelCountdown();
     this.request = request;
     this.drill = null;
     this.message = "";
+    if (byPerson && this.desk && request?.priority === "P1_LIFE_THREAT") this.startCountdown();
+    this.render();
+  }
+
+  startCountdown() {
+    this.sendAt = Date.now() + COUNTDOWN_S * 1000;
+    this.timer = setInterval(() => {
+      if (Date.now() >= this.sendAt) this.send();
+      else this.render();
+    }, 1000);
+  }
+
+  cancelCountdown() {
+    clearInterval(this.timer);
+    this.sendAt = null;
+  }
+
+  /** Stop counting while a new report is being read. */
+  hold() {
+    this.cancelCountdown();
+    this.render();
+  }
+
+  stop() {
+    this.cancelCountdown();
+    this.message = "stopped";
     this.render();
   }
 
@@ -99,8 +141,9 @@ export class DrillPanel {
   }
 
   async send() {
+    this.cancelCountdown();
     const request = this.request;
-    const button = this.find("button");
+    const button = this.find("button.primary");
     button.disabled = true;
     this.message = "sending";
     this.render();
@@ -144,9 +187,17 @@ export class DrillPanel {
     if (this.root.hidden) return;
     const { drill } = this;
     const name = (unit) => (unit ? `${unit.district} ${text.units[unit.kind]} (${text.simulated})` : "");
-    this.find("button").textContent = drill ? text.again : text.send;
+    this.find("button.primary").textContent = drill ? text.again : text.send;
     this.find("[data-drill=note]").textContent = text.note;
     this.find("[data-drill=message]").textContent = this.message ? text[this.message] : "";
+    this.find("[data-drill=countdown]").hidden = !this.sendAt;
+    if (this.sendAt) {
+      const notice = this.find("[data-drill=countdown-text]");
+      // Changed only once, so a screen reader does not repeat it every second.
+      if (notice.textContent !== text.countdown) notice.textContent = text.countdown;
+      this.find("[data-drill=seconds]").textContent = text.seconds(Math.ceil((this.sendAt - Date.now()) / 1000));
+      this.find("[data-drill=stop]").textContent = text.stop;
+    }
     this.find("[data-drill=live]").hidden = !drill;
     if (!drill) return;
 
