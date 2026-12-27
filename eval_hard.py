@@ -1,9 +1,11 @@
 """Harder TR/EN reports: typos, panic, missing details and contradictions.
 
-- "seen" (70): written before the triage code was run on them. Their failures, and the sentences
-  themselves, were known when agent.py was improved, so the later score is optimistic.
-- "fresh" (30): written after that change was finished, then run once. This is the score to quote.
+- "fresh" (60): written after agent.py was finished, committed, then run once. This is the score to quote.
   Do not change agent.py because of a sentence in it; write a new fresh set after the next change.
+- "seen" (160): earlier rounds. The code was improved after each one, so their score today is optimistic.
+  EARLIER_FIRST_RUNS keeps what each round scored before that.
+Each round of new sentences scored far below the round before it had reached after fixing: a word list
+does not generalise. That is why an unclear report is held until a person has asked about danger.
 A failure is a finding: report it, do not remove the row. We wrote every sentence ourselves, so
 no score here says how the code would do on real emergency calls.
 """
@@ -267,10 +269,13 @@ _FRESH: list[tuple[str, str, str, str, int | None, str]] = [
 ]
 
 SETS = {"seen": _OPEN + _HELD_OUT + _ROUND_1 + _ROUND_2, "fresh": _FRESH}
-# "seen" on agent.py at ef296f8, before the change. "fresh" was first run after it.
+# Life threats caught on the first run of each earlier round.
+EARLIER_FIRST_RUNS = [{"total": 70, "p1_recall": 0.25}, {"total": 30, "p1_recall": 0.4}, {"total": 60, "p1_recall": 0.3438}]
 FIRST_RUN: dict[str, dict[str, float]] = {
-    "seen": {"priority_accuracy": 0.4143, "p1_recall": 0.25, "people_accuracy": 0.8148, "location_accuracy": 0.8857},
-    "fresh": {"priority_accuracy": 0.5667, "p1_recall": 0.4, "people_accuracy": 0.9, "location_accuracy": 0.9667},
+    "fresh": {
+        "priority_accuracy": 0.5167, "p1_recall": 0.4062, "p1_caught_or_asked": 1.0, "false_p1_rate": 0.1786,
+        "asked_without_danger": 0.7143, "people_accuracy": 1.0, "location_accuracy": 1.0,
+    },
 }
 
 
@@ -316,7 +321,7 @@ def score_set(rows: list[tuple[str, str, str, str, int | None, str]]) -> dict[st
 
 
 def run_hard_benchmark() -> dict[str, Any]:
-    return {name: {**score_set(rows), "first_run": FIRST_RUN[name]} for name, rows in SETS.items()}
+    return {name: {**score_set(rows), "first_run": FIRST_RUN.get(name)} for name, rows in SETS.items()}
 
 
 def main() -> None:

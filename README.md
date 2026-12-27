@@ -34,11 +34,12 @@ The two sites and the offer queue are real, the units are simulated. The browser
 
 ## Verified Benchmark & Tests
 
-- Unit tests: **48/48 passed** (`tests/test_agent.py`, including fail-closed `403` check on unauthorized `dry_run=false`)
+- Unit tests: **55/55 passed** (`tests/test_agent.py`, including fail-closed `403` check on unauthorized `dry_run=false`)
 - Harder reports (`eval_hard.py`: typos, slang, panic, negations, mixed languages), triage only:
-  - 30 new reports, written after the code was finished and run once: priority **56.7%**, life threats caught **40%**, people 90%, place 96.7%
-  - 70 earlier reports: 41.4% priority on the first run. The code was then fixed against them, so their current 97.1% is not a measure of new reports.
-  - The keyword triage still misses many life threats. It must not be used without a person checking.
+  - 60 new reports, written after the code was finished and run once: life threats recognised **41%** (13 of 32), priority **52%**, people 100%, place 100%. The code before this change recognised 28% of the same life threats.
+  - All 19 life threats it did not recognise were held with "ask whether anyone is hurt or trapped" instead of being treated as safe. The price: 71% of the 28 reports without a life threat get the same question, and 18% are wrongly marked P1.
+  - 160 earlier reports in three rounds: 25%, 40% and 34% of life threats on each first run. The code was then improved against them, so their score today is not a measure of new reports.
+  - Every new round scores low again, because a word list does not generalise. A person must check every report.
 - 24-scenario TR/EN evaluation (`eval_benchmark.py`), a hand-written fixture run on the offline 12-park list, not a measure of real-world accuracy:
   - Priority accuracy: **100.0%** (24/24)
   - P1 life-threat recall: **100.0%**

@@ -177,10 +177,14 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 self.assertEqual(triage_emergency_report(text)["district"], district)
 
     def test_hard_reports_do_not_get_worse(self) -> None:
-        for name, report in run_hard_benchmark().items():
-            for score, first in report["first_run"].items():
-                with self.subTest(set=name, score=score):
-                    self.assertGreaterEqual(report[score], first)
+        lower_is_better = {"false_p1_rate", "asked_without_danger"}
+        hard = run_hard_benchmark()
+        for score, first in hard["fresh"]["first_run"].items():
+            with self.subTest(score=score):
+                check = self.assertLessEqual if score in lower_is_better else self.assertGreaterEqual
+                check(hard["fresh"][score], first)
+        self.assertGreaterEqual(hard["seen"]["p1_recall"], 0.96)
+        self.assertEqual(hard["seen"]["p1_caught_or_asked"], 1.0)
 
     def test_people_count_accepts_turkish_suffixes(self) -> None:
         self.assertEqual(triage_emergency_report("Pendik'te göçükte 3 kişiyiz")["people_count"], 3)
@@ -696,7 +700,7 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 eval_data = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(eval_data["total"], 24)
                 self.assertEqual(eval_data["p1_recall"], 1.0)
-                self.assertEqual(eval_data["hard"]["fresh"]["total"], 30)
+                self.assertEqual(eval_data["hard"]["fresh"]["total"], 60)
 
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/agent-manifest.json", timeout=5) as resp:
                 self.assertEqual(resp.status, 200)

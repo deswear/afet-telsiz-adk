@@ -705,8 +705,8 @@ class EvacPageController {
       evalHard.hidden = false;
       evalHard.textContent =
         this.lang === "tr"
-          ? `Kod bittikten sonra yazılan ${fresh.total} zor ihbarda ilk deneme: öncelik doğru %${percent(fresh.first_run.priority_accuracy)}, hayati tehlikeyi yakalama %${percent(fresh.first_run.p1_recall)}. Aşağıdaki kolay set gerçek başarıyı göstermez.`
-          : `First run on ${fresh.total} harder reports written after the code was finished: priority right ${percent(fresh.first_run.priority_accuracy)}%, life threats caught ${percent(fresh.first_run.p1_recall)}%. The easy set below does not show real-world accuracy.`;
+          ? `Kod bittikten sonra yazılan ${fresh.total} zor ihbarda ilk deneme: öncelik doğru %${percent(fresh.first_run.priority_accuracy)}, hayati tehlikeyi tanıma %${percent(fresh.first_run.p1_recall)}. Tanımadığı tehlikelerin hepsini görevliye sordurdu; tehlike olmayan ihbarların %${percent(fresh.first_run.asked_without_danger)} kadarını da sordurdu. Aşağıdaki kolay set gerçek başarıyı göstermez.`
+          : `First run on ${fresh.total} harder reports written after the code was finished: priority right ${percent(fresh.first_run.priority_accuracy)}%, life threats recognised ${percent(fresh.first_run.p1_recall)}%. It asked a person to check every one it missed, and also ${percent(fresh.first_run.asked_without_danger)}% of the reports with no danger. The easy set below does not show real-world accuracy.`;
     }
     evalBody.replaceChildren();
     data.results.forEach((r) => {
