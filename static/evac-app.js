@@ -27,6 +27,10 @@ const I18N = {
     secAlternatives: "Ranked Assembly Shelters",
     secDrill: "Try the hand-over with TaksiTelsiz",
     call112: "Life threat: call 112 now. This page cannot send help.",
+    aiNotice: "If the word list finds no life threat, your text is also sent to Google Gemini for a second reading. Do not write names or phone numbers.",
+    aiPending: "Gemini is still reading this report. The priority may go up.",
+    aiFailed: "Gemini did not answer, so only the word list has read this.",
+    aiRaised: "An AI model read this as more serious than the word list did. A person must check.",
     noDanger: "No danger word was found. Ask whether anyone is hurt or trapped.",
     accessUnverified: "Nobody has checked wheelchair access at this area. Ask before sending anyone.",
     access: { verified: "accessible", unknown: "access unknown", not_accessible: "not accessible" },
@@ -56,6 +60,10 @@ const I18N = {
     secAlternatives: "Sıralanan Toplanma Alanları",
     secDrill: "TaksiTelsiz'e devri deneyin",
     call112: "Hayati tehlike: hemen 112'yi arayın. Bu sayfa yardım gönderemez.",
+    aiNotice: "Kelime listesi hayati tehlike bulamazsa metniniz ikinci bir okuma için Google Gemini'ye de gönderilir. İsim ya da telefon yazmayın.",
+    aiPending: "Gemini bu ihbarı hâlâ okuyor. Öncelik yükselebilir.",
+    aiFailed: "Gemini yanıt vermedi, ihbarı yalnız kelime listesi okudu.",
+    aiRaised: "Yapay zekâ bu ihbarı kelime listesinden daha ciddi buldu. Bir görevli kontrol etmeli.",
     noDanger: "Tehlike belirten bir söz bulunamadı. Yaralı ya da mahsur kalan var mı diye sorun.",
     accessUnverified: "Bu alanın tekerlekli sandalye erişimi kontrol edilmedi. Yönlendirmeden önce sorun.",
     access: { verified: "erişilebilir", unknown: "erişim bilinmiyor", not_accessible: "erişilebilir değil" },
@@ -153,6 +161,7 @@ class EvacPageController {
       this.renderEvacResult(data);
       this.drillPanel?.reset(data.drill_request);
       if (statusText) statusText.textContent = `${data.trace.total_ms} ms`;
+      if (data.triage.ai_check === "pending") this.waitForSecondReading(cleaned, data);
       return {
         ok: true,
         version: this.version,
@@ -169,6 +178,26 @@ class EvacPageController {
       if (statusText) statusText.textContent = "Error: " + msg;
       return { ok: false, reason: msg };
     }
+  }
+
+  // The word-list result is already on screen. Replace it only if it is still the current one.
+  async waitForSecondReading(reportText, first) {
+    let data = null;
+    try {
+      const res = await fetch(`/api/evacuate?second_reading=1&report_text=${encodeURIComponent(reportText)}`);
+      if (res.ok) data = await res.json();
+    } catch {
+      // Handled below, like any other missing answer.
+    }
+    if (this.lastResult !== first) return;
+    if (data && data.triage.ai_raised) {
+      this.version += 1;
+      this.lastResult = data;
+      this.drillPanel?.reset(data.drill_request);
+    } else {
+      this.lastResult = { ...first, triage: { ...first.triage, ...(data?.triage || { ai_check: "unavailable" }) } };
+    }
+    this.renderEvacResult(this.lastResult);
   }
 
   async runEvalBenchmark() {
@@ -651,6 +680,10 @@ class EvacPageController {
             : ` · More than one number of people mentioned (${counts.join(", ")}), the highest is used. Confirm the total.`;
       }
       if (data.accessibility_unverified && data.triage.location_recognized) banner.textContent += ` · ${text.accessUnverified}`;
+      const ai = data.triage.ai_check;
+      if (data.triage.ai_raised) banner.textContent += ` · ${text.aiRaised}`;
+      if (ai === "pending") banner.textContent += ` · ${text.aiPending}`;
+      if (ai === "unavailable" || ai === "limit_reached") banner.textContent += ` · ${text.aiFailed}`;
       if (data.triage.confirm_no_danger) banner.textContent += ` · ${text.noDanger}`;
     }
 
@@ -765,6 +798,8 @@ class EvacPageController {
       .then((r) => r.json())
       .then((h) => {
         this.healthInfo = h;
+        const aiNotice = this._el("aiNotice");
+        if (aiNotice) aiNotice.hidden = !h.aiTriage;
         this.drillPanel?.setDesk(h.drillDeskUrl);
         this.updateModeMeta();
       })

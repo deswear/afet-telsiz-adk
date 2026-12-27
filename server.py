@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
+import ai_triage
 from agent import (
     SAMPLE_SHELTERS,
     build_drill_request,
@@ -147,9 +148,10 @@ def _resolve_static(url_path: str) -> Path | None:
     return None
 
 
-def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float | None = None, dry_run: bool = True) -> dict[str, Any]:
+def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float | None = None, dry_run: bool = True, wait_for_ai: bool = True) -> dict[str, Any]:
     t0 = time.perf_counter()
     triage = triage_emergency_report(report_text, lat=lat, lng=lng)
+    triage = ai_triage.second_reading(triage, report_text) if wait_for_ai else ai_triage.mark_pending(triage)
     triage_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
     t1 = time.perf_counter()
@@ -237,6 +239,7 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
                 "shelterCatalogCount": catalog_count,
                 "datasetAttribution": "AFAD assembly points shown on e-Devlet, via the community copy himmetaga/turkiye-afet-haritasi (not an official AFAD release; capacity is our estimate, floor(areaSqM/2.5); accessibility unknown) + 12 accessibility-verified parks",
                 "liveDispatchEnabled": live_token_set,
+                "aiTriage": ai_triage.is_enabled(),
                 "drillDeskUrl": os.environ.get("DRILL_DESK_URL", DRILL_DESK_URL).rstrip("/"),
             }
             if catalog_pending:
@@ -258,7 +261,9 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
                 lng = float(lng_raw) if lng_raw not in (None, "") else None
             except ValueError:
                 return self._send_json(400, {"error": "lat and lng must be numeric"}, cors_open=True)
-            result = _run_traced_pipeline(report_text=report_text, lat=lat, lng=lng, dry_run=True)
+            # The page asks twice: first for the quick answer, then with second_reading=1 for the model.
+            wait_for_ai = (qs.get("second_reading") or [""])[0] == "1"
+            result = _run_traced_pipeline(report_text=report_text, lat=lat, lng=lng, dry_run=True, wait_for_ai=wait_for_ai)
             return self._send_json(200, result, cors_open=True)
 
         # Serve /.well-known/agent-manifest.json from root manifest if not separately created
