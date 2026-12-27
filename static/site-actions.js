@@ -48,7 +48,7 @@ class SiteActions {
   static runEvalBenchmarkAction() {
     return {
       name: "run_eval_benchmark",
-      description: "Run the 24-scenario TR/EN safety evaluation benchmark and return priority accuracy, P1 recall, accessibility compliance rate, and avg/p95 latency in milliseconds.",
+      description: "Run the 24-scenario TR/EN safety evaluation benchmark and return priority accuracy, P1 recall, accessibility compliance rate, and avg/p95 latency in milliseconds, plus the first-run score on harder reports. Always give both scores.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -71,7 +71,8 @@ class SiteActions {
         properties: {
           shelter_id: {
             type: "string",
-            enum: EvacApp.shelterIds(),
+            minLength: 3,
+            maxLength: 40,
             description: "Shelter ID from website_get_evac_state or website_run_evacuation_triage.",
           },
           passenger_count: {

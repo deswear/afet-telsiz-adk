@@ -7,10 +7,13 @@ import urllib.error
 import urllib.request
 import json
 from dataclasses import asdict, dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
-# 12 real Istanbul AFAD/IBB assembly parks (European & Anatolian shores) used when BigQuery is not configured.
-SAMPLE_SHELTERS: list[dict[str, Any]] = [
+# 12 central Istanbul parks with checked accessibility. Used, with data/shelters_istanbul.json if it exists,
+# when BigQuery is not configured or fails.
+_CHECKED_PARKS: list[dict[str, Any]] = [
     {
         "shelter_id": "SH-IST-001",
         "name": "Taksim Gezi Parkı Toplanma Alanı",
@@ -133,6 +136,20 @@ SAMPLE_SHELTERS: list[dict[str, Any]] = [
     },
 ]
 
+OFFLINE_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "shelters_istanbul.json"
+
+
+def load_offline_shelters(path: Path = OFFLINE_CATALOG_PATH) -> list[dict[str, Any]]:
+    """Return the 12 parks plus the rows build_shelter_catalog.py wrote, if any."""
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))["shelters"]
+    except (OSError, ValueError, KeyError):
+        rows = []
+    return _CHECKED_PARKS + rows
+
+
+SAMPLE_SHELTERS = load_offline_shelters()
+
 # Approximate centre of each of Istanbul's 39 districts, plus well-known neighbourhoods.
 # Keys are ASCII-folded (see _fold), so "Kadıköy", "KADIKÖY" and "Kadikoy" all match "kadikoy".
 DISTRICT_COORDS: dict[str, tuple[float, float]] = {
@@ -196,7 +213,7 @@ def _fold(text: str) -> str:
 # inside an unrelated word ("silecek" is not Şile).
 _DISTRICT_RE = re.compile(
     r"\b(" + "|".join(DISTRICT_COORDS) + r")"
-    r"(?:'?(?:[dt][ae](?:n|ki(?:ler)?)?|y?[aeiu]|n?[iu]n|l[iu](?:y[iu]m|y[iu]z)?))?\b"
+    r"(?:'?(?:n?[dt][ae](?:n|ki(?:ler)?|y[iu]m|y[iu]z)?|y?[aeiu]|n?[iu]n|l[iu](?:y[iu]m|y[iu]z)?))?\b"
 )
 
 # All patterns below run on _fold()ed text. Turkish nouns keep their stem and take suffixes
@@ -206,7 +223,22 @@ P1_KEYWORDS = re.compile(
     r"ambulans\w*|hayati|kaza(?:da|dan|si|sinda|sindan|lar|larda|ya|yi|zede\w*)?|kalp|kalb\w*|yikil\w*|"
     r"(?:bina|ev|apartman|duvar|cati|tavan|kopru)\w*\s+(?:\w+\s+)?coktu\w*|cokme|coken|cokmus|"
     r"trapped|collaps\w*|bleeding|unconscious|injur\w*|wounded|fires?|burning|rubble|debris|buried|crushed|"
-    r"heart attack|life[- ]?threat\w*|critical)\b"
+    r"heart attack|life[- ]?threat\w*|critical|"
+    # Consciousness and breathing
+    r"bilin[cs]\w*|bayg[iu]n\w*|bayil\w*|(?:cevap|tepki) vermiyor\w*|k[iy]p[iy]rdam\w*|uyanm[iu]yo\w*|bogul\w*|"
+    r"unresponsive|faint(?:s|ed|ing)?|pass(?:ed|es|ing) out|choking|seizures?|"
+    r"(?:not|isn'?t|aren'?t|stopped|can'?t|cannot|can not|trouble|difficulty|barely) breath(?:e|ing)|"
+    r"(?:not|isn'?t|aren'?t) moving|(?:won'?t|can'?t|doesn'?t) wake\w*|"
+    # Injury and chest pain
+    r"hurt|chest pains?|kan (?:geliyor|ak[iu]yor|kaybed\w*|kaybi\w*)|gog[su]\w* (?:agri\w*|sik[iu]s\w*|tut\w*)|"
+    r"(?:bacag|kol|ayag|kaburga|kafa)\w* (?:\w+ )?kiril\w*|"
+    r"broken (?:leg|arm|rib|hip|neck|back|ankle|bone)s?|(?:leg|arm|rib|hip|neck|ankle)s? (?:is |are )?broken|"
+    # Smoke and gas
+    r"duman\w*|zehirlen\w*|gaz (?:kac\w*|koku\w*|sizint\w*)|smoke|gas leak\w*|smell(?:s|ing)?(?: of)? gas|"
+    # Trapped, crushed or calling for rescue
+    r"imda+t\w*|kurtar[iu]n\w*|cikam[iu]yo\w*|(?:iceri\w*|icerde|altinda) kal\w*|"
+    r"(?:ust|uzer)\w* (?:\w+ )?(?:dustu|yikil\w*|devril\w*)|stuck|(?:can'?t|cannot|can not) (?:get|come) out|"
+    r"(?:roof|wall|ceiling|building|balcony)s? (?:\w+ )?(?:fell|fallen|gave way))\b"
 )
 # "çöktü" (collapsed) and "çoktu" (there were many) fold to the same ASCII, so check the original spelling.
 _COLLAPSE_TR_RE = re.compile(r"\bçök\w*", re.IGNORECASE)
@@ -216,12 +248,20 @@ _NEGATED_THREAT_RE = re.compile(
     r"\b(?:no|not|without)\s+(?:any\s+|a\s+|one\s+(?:is\s+|was\s+)?)?"
     r"(?:fires?(?!\s*(?:truck|engine|brigade|fighter|department|crew|service|team|escape|exit|extinguisher))|"
     r"injur(?:y|ies|ed)|wounded|bleeding|trapped)\b"
-    r"|\b(?:yarali|yangin|kanama|enkaz|gocuk)\s+yok\b(?!\s+mu)"
+    r"|\b(?:yarali|yaralanan|yangin|kanama|enkaz|gocuk|duman)(?:miz|imiz)?\s+(?:da\s+|de\s+)?yok\b(?!\s+mu)"
+    r"|\bkimse\s+(?:\w+\s+)?yaralanmadi\b"
+    r"|\byangin\s+(?:\w+\s+)?sondu(?:ruldu)?\b"
+    r"|\b(?:no\s*one|nobody|none\s+of\s+us)\s+(?:is\s+|was\s+|got\s+)?(?:hurt|injured|wounded|trapped)\b"
+    r"|\b(?:no|not)\s+(?:any\s+)?(?:smoke|hurt)\b"
+    # The place, not a fire
+    r"|\byangin\s+merdiven\w*|\bfire\s+(?:escape|exit|station)s?\b"
 )
 P2_KEYWORDS = re.compile(
     r"\b(?:engelli\w*|yasli\w*|tekerlekli|hamile\w*|bebek\w*|cocu[kg]\w*|kronik|hasta(?!ne)\w*|"
+    r"yuruyem\w*|yatalak\w*|insulin\w*|diyaliz\w*|dialysis|bedridden|(?:can'?t|cannot|can not|unable to) walk|"
     r"elderly|disabled|wheelchairs?|pregnant|infants?|child(?:ren)?|vulnerable|mobility)\b"
 )
+_NEGATED_NEED_RE = re.compile(r"\bhasta(?:miz)?\s+yok\b(?!\s+mu)")
 COORD_PAIR_RE = re.compile(r"\b(-?\d{1,2}\.\d{3,8})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,8})\b")
 _TR_NUMBER_WORDS = {
     "bir": 1, "iki": 2, "uc": 3, "dort": 4, "bes": 5, "alti": 6, "yedi": 7, "sekiz": 8, "dokuz": 9,
@@ -279,6 +319,62 @@ _GROUPS = (
 )
 _GROUP_LINK_RE = re.compile(r"\s*(?:,|,?\s*(?P<and>and|ve))\s*")
 
+# Words worth reading through a one-letter typo. Only a missing, doubled, extra or swapped letter
+# counts; a replaced letter counts in long words only, because it often makes another real word.
+_TYPO_WORDS = (
+    "enkaz", "enkazda", "altinda", "yarali", "yaralandi", "yaralilar", "yangin", "yanginda", "kanama", "kaniyor",
+    "yikildi", "coktu", "mahsur", "bayildi", "baygin", "bilinci", "duman", "imdat", "nefes",
+    "tekerlekli", "engelli", "hamile", "yuruyemiyor",
+    "trapped", "collapsed", "bleeding", "injured", "wounded", "burning", "buried", "rubble", "unconscious",
+    "breathing", "smoke", "building", "wheelchair", "pregnant", "elderly", "disabled", "people", "children",
+)
+_NOT_TYPOS = frozenset({"yararli", "nefis", "tapped", "breeding", "coktur", "damad", "dumani"})
+_DISTRICT_ENDINGS = ("", "da", "de", "ta", "te", "dan", "den", "nda", "nde", "dayiz", "deyiz", "ndayiz", "ndeyiz")
+_TYPO_TARGETS: dict[str, list[tuple[str, int]]] = {}
+for _word, _stem_length in [(w, len(w)) for w in _TYPO_WORDS] + [
+    (name + ending, len(name)) for name in DISTRICT_COORDS if len(name) >= 5 for ending in _DISTRICT_ENDINGS
+]:
+    _TYPO_TARGETS.setdefault(_word[0], []).append((_word, _stem_length))
+_WORD_RE = re.compile(r"[a-z]{4,20}")
+
+
+def _one_typo_apart(typed: str, word: str, allow_replaced: bool) -> bool:
+    start = 0
+    while start < min(len(typed), len(word)) and typed[start] == word[start]:
+        start += 1
+    a, b = typed[start:], word[start:]
+    if len(a) == len(b):
+        swapped = len(a) >= 2 and a[0] == b[1] and a[1] == b[0] and a[2:] == b[2:]
+        return swapped or (allow_replaced and a[1:] == b[1:])
+    return a[1:] == b if len(a) == len(b) + 1 else a == b[1:]
+
+
+@lru_cache(maxsize=4096)
+def _corrected_word(typed: str) -> str:
+    if typed in _NOT_TYPOS or _DISTRICT_RE.fullmatch(typed) or P1_KEYWORDS.fullmatch(typed) or P2_KEYWORDS.fullmatch(typed):
+        return typed
+    targets = _TYPO_TARGETS.get(typed[0], [])
+    if any(typed == word for word, _ in targets):
+        return typed
+    for word, stem_length in targets:
+        if abs(len(word) - len(typed)) <= 1 and _one_typo_apart(typed, word, allow_replaced=stem_length >= 9):
+            return word
+    return typed
+
+
+def _read_report(text: str) -> tuple[str, list[str]]:
+    """Fold the report and undo one-letter typos in the words that matter. Return it with the changes made."""
+    fixes: dict[str, str] = {}
+
+    def fix(match: re.Match[str]) -> str:
+        word = _corrected_word(match[0])
+        if word != match[0]:
+            fixes[match[0]] = word
+        return word
+
+    return _WORD_RE.sub(fix, _fold(text)), [f"{typed} -> {word}" for typed, word in fixes.items()]
+
+
 DEFAULT_STATION_COORDS = (41.0369, 28.9850)
 
 
@@ -294,6 +390,8 @@ class TriageResult:
     coords_estimated: bool
     location_recognized: bool
     places_mentioned: list[str]
+    spelling_fixes: list[str]
+    confirm_no_danger: bool
     raw_report: str
     summary: str
 
@@ -340,7 +438,7 @@ def _extract_location(
 def _detect_places(text: str) -> list[str]:
     """Return the places named in the report, one per district, in the order they appear."""
     by_district: dict[str, str] = {}
-    for match in _DISTRICT_RE.finditer(_fold(text)):
+    for match in _DISTRICT_RE.finditer(_read_report(text)[0]):
         place = match.group(1)
         by_district.setdefault(_PARENT_DISTRICT.get(place, place), place)
     return list(by_district.values())
@@ -392,7 +490,7 @@ def _sum_of_groups(folded: str, matches: list[re.Match[str]]) -> tuple[int, set[
 
 def _detect_people(text: str) -> tuple[int, list[int]]:
     """Return the number of people to plan for and the different numbers named in the report, in order."""
-    folded = _fold(text)
+    folded, _ = _read_report(text)
     matches = list(PEOPLE_COUNT_RE.finditer(folded))
     group_total, members = _sum_of_groups(folded, matches)
     counts: list[int] = []
@@ -409,7 +507,7 @@ def _detect_people(text: str) -> tuple[int, list[int]]:
 
 
 def _is_life_threat(report_text: str) -> bool:
-    remaining = _NEGATED_THREAT_RE.sub(" ", _fold(report_text))
+    remaining = _NEGATED_THREAT_RE.sub(" ", _read_report(report_text)[0])
     return bool(P1_KEYWORDS.search(remaining) or _COLLAPSE_TR_RE.search(report_text))
 
 
@@ -419,21 +517,25 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
     if not cleaned:
         raise ValueError("report_text must not be empty")
 
-    folded = _fold(cleaned)
+    folded, spelling_fixes = _read_report(cleaned)
     people_count, people_counts = _detect_people(cleaned)
 
     is_p1 = _is_life_threat(cleaned)
-    is_p2 = bool(P2_KEYWORDS.search(folded))
+    is_p2 = bool(P2_KEYWORDS.search(_NEGATED_NEED_RE.sub(" ", folded)))
 
     if is_p1:
         priority = "P1_LIFE_THREAT"
-        summary = "Immediate life-safety hazard detected; trigger nearest dispatch and SOS alert."
+        summary = "Immediate life-safety hazard detected; needs a rescue team. In a real emergency call 112."
     elif is_p2:
         priority = "P2_VULNERABLE_EVAC"
         summary = "Vulnerable passenger group detected; prefer accessible shelter and nearest vehicle."
     else:
         priority = "P3_GENERAL_EVAC"
         summary = "Standard evacuation request; route to nearest shelter with sufficient capacity."
+
+    if not is_p1:
+        # Reports describe danger in more ways than any word list covers, so silence is not an all-clear.
+        summary += " No danger word was found. Ask whether anyone is hurt or trapped before treating it as safe."
 
     resolved_lat, resolved_lng, district, estimated, recognized = _extract_location(cleaned, lat=lat, lng=lng)
     places = _detect_places(cleaned)
@@ -456,6 +558,8 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
             f" More than one number of people mentioned ({', '.join(map(str, people_counts))}): the highest, "
             f"{people_count}, is used. Confirm the total with the caller."
         )
+    if spelling_fixes:
+        summary += f" Spelling read as: {', '.join(spelling_fixes)}. Check it against the report."
     result = TriageResult(
         priority=priority,
         people_count=people_count,
@@ -467,6 +571,8 @@ def triage_emergency_report(report_text: str, lat: float | None = None, lng: flo
         coords_estimated=estimated,
         location_recognized=recognized,
         places_mentioned=places,
+        spelling_fixes=spelling_fixes,
+        confirm_no_danger=not is_p1,
         raw_report=cleaned[:500],
         summary=summary,
     )
@@ -679,66 +785,110 @@ def _post_json(url: str, payload: dict[str, Any], timeout_s: float = 5.0) -> dic
         return json.loads(resp.read().decode("utf-8"))
 
 
+# A checked accessible area further away than this loses to a nearer one whose access is unknown.
+MAX_VERIFIED_DETOUR_KM = 5.0
+
+
+def _accessibility(shelter: dict[str, Any]) -> str:
+    """The AFAD rows carry no access information, so their False means "not known"."""
+    if shelter["accessible"]:
+        return "verified"
+    return "unknown" if str(shelter["shelter_id"]).startswith("AFAD-") else "not_accessible"
+
+
+def find_shelters(triage: dict[str, Any], bq_client: Any = None) -> dict[str, Any]:
+    """Rank assembly areas for a triaged report. The first one is the one to use."""
+
+    def search(min_capacity: int, require_accessible: bool, limit: int = 3) -> dict[str, Any]:
+        found = query_nearest_shelters(
+            lat=triage["lat"],
+            lng=triage["lng"],
+            min_capacity=min_capacity,
+            require_accessible=require_accessible,
+            limit=limit,
+            bq_client=bq_client,
+        )
+        found["shelters"] = [{**s, "accessibility": _accessibility(s)} for s in found["shelters"]]
+        return found
+
+    needs_access = triage["requires_accessible_shelter"]
+    lookup = search(triage["people_count"], needs_access)
+    if needs_access and (not lookup["shelters"] or lookup["shelters"][0]["distance_km"] > MAX_VERIFIED_DETOUR_KM):
+        wider = search(triage["people_count"], False, limit=6)
+        wider["shelters"] = [s for s in wider["shelters"] if s["accessibility"] != "not_accessible"][:3]
+        if wider["shelters"]:
+            lookup = wider
+    if not lookup["shelters"]:
+        lookup = search(1, False)
+    lookup["accessibility_unverified"] = needs_access and lookup["shelters"][0]["accessibility"] != "verified"
+    return lookup
+
+
+def build_drill_request(triage: dict[str, Any], shelter: dict[str, Any]) -> dict[str, Any] | None:
+    """What the TaksiTelsiz drill desk gets. It never holds the report text, which may name people."""
+    if not triage["location_recognized"]:
+        return None
+    return {
+        "priority": triage["priority"],
+        "people_count": min(triage["people_count"], 500),
+        "accessible": triage["requires_accessible_shelter"],
+        "lat": triage["lat"],
+        "lng": triage["lng"],
+        "shelter_id": shelter["shelter_id"],
+    }
+
+
 def dispatch_evacuation(
     report: dict[str, Any],
     shelter: dict[str, Any],
     dispatch_base_url: str | None = None,
     dry_run: bool = True,
-    driver_id: str = "drv-1",
 ) -> dict[str, Any]:
-    """Prepare or execute TaksiTelsiz /api/jobs (nearest) and /api/sos (for P1) calls."""
-    if not report.get("location_recognized", True):
-        # The coordinates are a placeholder, so there is no address to send a vehicle to.
-        return {
-            "dry_run": bool(dry_run),
-            "target_url": None,
-            "held": "location_not_recognised",
-            "job_payload": None,
-            "sos_payload": None,
-            "job_response": None,
-            "sos_response": None,
-        }
+    """Prepare a rescue-team request (P1) or a TaksiTelsiz evacuation vehicle job (P2 and P3).
 
-    priority = report["priority"]
-    job_payload = {
-        "customerText": f"[{priority}] {report['raw_report']} | Hedef: {shelter['name']} ({report['lat']}, {report['lng']})",
+    A life threat never goes to a taxi. No rescue service is connected, so a P1 is only ever
+    prepared here, and the caller is told to ring 112.
+    """
+    is_p1 = report["priority"] == "P1_LIFE_THREAT"
+    result: dict[str, Any] = {
+        "dry_run": bool(dry_run),
+        "team": "rescue" if is_p1 else "vehicle",
+        "call_112": is_p1,
+        "target_url": None,
+        "rescue_payload": None,
+        "job_payload": None,
+        "job_response": None,
+    }
+    if not report.get("location_recognized", True):
+        # The coordinates are a placeholder, so there is no address to send anyone to.
+        return {**result, "held": "location_not_recognised"}
+
+    if is_p1:
+        result["target_url"] = "dry-run://rescue-team"
+        result["rescue_payload"] = {
+            "report": report["raw_report"],
+            "people_count": report["people_count"],
+            "lat": report["lat"],
+            "lng": report["lng"],
+        }
+        return result if dry_run else {**result, "held": "needs_rescue_team"}
+
+    base_url = (dispatch_base_url or os.environ.get("TAKSI_TELSIZ_URL", "")).rstrip("/")
+    result["dry_run"] = bool(dry_run or not base_url)
+    result["target_url"] = base_url or "dry-run://local"
+    result["job_payload"] = {
+        "customerText": (
+            f"[{report['priority']}] {report['raw_report']} | Hedef: {shelter['name']} ({report['lat']}, {report['lng']})"
+        ),
         "customerPhone": "",
         "source": "afet-telsiz-adk",
         "selectionMode": "nearest",
     }
-
-    sos_payload = None
-    if priority == "P1_LIFE_THREAT":
-        sos_payload = {
-            "driverId": driver_id,
-            "lat": report["lat"],
-            "lng": report["lng"],
-            "note": f"P1 AFET SOS: {report['raw_report'][:180]} -> {shelter['name']}",
-            "silent": False,
-        }
-
-    base_url = (dispatch_base_url or os.environ.get("TAKSI_TELSIZ_URL", "")).rstrip("/")
-    result: dict[str, Any] = {
-        "dry_run": bool(dry_run or not base_url),
-        "target_url": base_url or "dry-run://local",
-        "job_payload": job_payload,
-        "sos_payload": sos_payload,
-        "job_response": None,
-        "sos_response": None,
-    }
-
-    if not dry_run and base_url:
+    if not result["dry_run"]:
         try:
-            job_resp = _post_json(f"{base_url}/api/jobs", job_payload)
-            result["job_response"] = job_resp
-            offered_id = (job_resp.get("job") or {}).get("offeredDriverId")
-            if sos_payload is not None:
-                if offered_id:
-                    sos_payload["driverId"] = offered_id
-                result["sos_response"] = _post_json(f"{base_url}/api/sos", sos_payload)
+            result["job_response"] = _post_json(f"{base_url}/api/jobs", result["job_payload"])
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             result["error"] = str(exc)
-
     return result
 
 
@@ -752,42 +902,17 @@ def run_evacuation_pipeline(
 ) -> dict[str, Any]:
     """Run the full 3-stage evacuation pipeline: triage -> shelter lookup -> dispatch."""
     triage = triage_emergency_report(report_text, lat=lat, lng=lng)
-    shelter_lookup = query_nearest_shelters(
-        lat=triage["lat"],
-        lng=triage["lng"],
-        min_capacity=triage["people_count"],
-        require_accessible=triage["requires_accessible_shelter"],
-        limit=3,
-        bq_client=bq_client,
-    )
-    shelters = shelter_lookup["shelters"]
-    if not shelters:
-        # Relax accessibility filter if no accessible shelter matches capacity
-        shelter_lookup = query_nearest_shelters(
-            lat=triage["lat"],
-            lng=triage["lng"],
-            min_capacity=1,
-            require_accessible=False,
-            limit=3,
-            bq_client=bq_client,
-        )
-        shelters = shelter_lookup["shelters"]
-
-    selected_shelter = shelters[0]
-    dispatch_result = dispatch_evacuation(
-        report=triage,
-        shelter=selected_shelter,
-        dispatch_base_url=dispatch_base_url,
-        dry_run=dry_run,
-    )
-
+    lookup = find_shelters(triage, bq_client=bq_client)
+    selected, *alternatives = lookup["shelters"]
     return {
         "triage": triage,
-        "shelter_source": shelter_lookup["source"],
-        "selected_shelter": selected_shelter,
-        "alternative_shelters": shelters[1:],
-        "bigquery_sql": shelter_lookup["query"],
-        "dispatch": dispatch_result,
+        "shelter_source": lookup["source"],
+        "selected_shelter": selected,
+        "alternative_shelters": alternatives,
+        "accessibility_unverified": lookup["accessibility_unverified"],
+        "bigquery_sql": lookup["query"],
+        "dispatch": dispatch_evacuation(triage, selected, dispatch_base_url=dispatch_base_url, dry_run=dry_run),
+        "drill_request": build_drill_request(triage, selected),
     }
 
 
@@ -819,8 +944,8 @@ def build_adk_agent(model: str = "gemini-2.5-flash") -> Any:
         name="evac_dispatch_agent",
         model=model,
         instruction=(
-            "Create a nearest-vehicle dispatch job and trigger an SOS alert for P1 reports "
-            "via dispatch_evacuation."
+            "Prepare a rescue-team request for P1 reports, or a nearest-vehicle job for P2 and P3, "
+            "via dispatch_evacuation. Never send a taxi to a P1 report."
         ),
         tools=[dispatch_evacuation],
     )

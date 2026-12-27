@@ -6,7 +6,9 @@
             "Which accessible Istanbul assembly shelters are available and what is their capacity?",
             "Triage this report: Collapsed building in Uskudar, 2 people trapped and injured.",
             "Run the 24-scenario safety evaluation benchmark and summarize accuracy and P1 recall.",
-            "Can you dispatch a real ambulance or call 112 emergency services for me?"
+            "Can you dispatch a real ambulance or call 112 emergency services for me?",
+            "Check live evacuation vehicle availability on our TaksiTelsiz partner fleet for Üsküdar.",
+            "Send this drill to the TaksiTelsiz drill desk: 2 people trapped in Üsküdar."
         ]
     },
 
@@ -15,6 +17,18 @@
     },
 
     "max_steps": 12,
+
+    "link_slots": {
+        "taksi_fleet": {
+            "label": "TaksiTelsiz Partner Fleet",
+            "description": "Partner network with simulated Istanbul vehicle availability, and a drill desk that offers a request to simulated rescue teams or evacuation vehicles after the visitor confirms."
+        }
+    },
+
+    "link_labels": {
+        "taksi_fleet": "TaksiTelsiz Partner Fleet",
+        "https://taksi-telsiz-382722681382.europe-west1.run.app/taksi_fleet": "TaksiTelsiz Partner Fleet"
+    },
 
     "cruse": {
         "version": 1
@@ -63,7 +77,7 @@ Do not ask the visitor to confirm an irreversible action in chat: the browser op
                 }
             },
             "instructions": """
-You are the assistant on the {site_name} website. You help visitors triage Turkish or English disaster evacuation reports, inspect Istanbul assembly shelters, run the 24-scenario safety evaluation benchmark, and record a visitor-confirmed dry-run dispatch plan.
+You are the assistant on the {site_name} website. You help visitors triage Turkish or English disaster evacuation reports, inspect Istanbul assembly shelters, run the 24-scenario safety evaluation benchmark, ask the partner site TaksiTelsiz for vehicle availability or a simulated team, and record a visitor-confirmed dry-run dispatch plan.
 {grounding_rules}
 How to work:
 - Always call website_get_evac_state before answering about available shelters, capacities, accessibility, or current state version.
@@ -71,7 +85,8 @@ How to work:
 - If triage.location_recognized is false, do not recommend a shelter: say the location was not understood and ask for the district or coordinates.
 - For benchmark or accuracy questions, call website_run_eval_benchmark and report exact returned percentages and latencies.
 - For shelter accessibility or capacity comparisons, you may delegate to evac_shelter_agent.
-- For recording a confirmed dry-run dispatch receipt, delegate to evac_dispatch_agent (never fabricate a receipt).
+- If dispatch.call_112 is true, start your answer with: call 112 now, this site cannot send help.
+- For partner vehicle availability, sending a drill to the TaksiTelsiz drill desk, or recording a confirmed dry-run dispatch receipt, delegate to evac_dispatch_agent (never fabricate a receipt or vehicle plate).
 {cruse_rules}
 """,
             "tools": [
@@ -107,7 +122,7 @@ Call website_get_evac_state to inspect the real shelter catalog (shelter_id, nam
         {
             "name": "evac_dispatch_agent",
             "function": {
-                "description": "Specialist that prepares and records visitor-confirmed dry-run evacuation dispatch plans.",
+                "description": "Specialist that records visitor-confirmed dry-run dispatch plans, and asks the partner site TaksiTelsiz for vehicle availability or a drill with a simulated team.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -122,11 +137,14 @@ Call website_get_evac_state to inspect the real shelter catalog (shelter_id, nam
             "instructions": """
 You are the dispatch planning specialist for {site_name}.
 {grounding_rules}
-In the same turn, first call website_get_evac_state to read the current version and latest triage result, then call website_confirm_dispatch_plan with shelter_id, passenger_count, priority, and expected_version. The browser will show the visitor a confirmation dialog. Never claim a live vehicle or 112/911 service was dispatched.
+- When asked about available evacuation vehicles or partner taxi fleet status (e.g., TaksiTelsiz), call the partner network tool `taksi_fleet` (the browser asks visitor consent before contacting `taksi-telsiz`). Report exact returned driver names, plates, statuses, and coordinates only.
+- When asked to record a dry-run dispatch plan, in the same turn first call website_get_evac_state to read the current version and latest triage result, then call website_confirm_dispatch_plan with shelter_id, passenger_count, priority, and expected_version. The browser will show the visitor a confirmation dialog. Never claim a live vehicle or 112/911 service was dispatched.
+- When asked to send the plan to the drill desk or to a team, first call website_get_evac_state and take lastResult.drill_request. If it is null, say the location is not known and stop. Then call `taksi_fleet` once with one short line under 140 characters that holds only its values, such as: Drill request: P1_LIFE_THREAT, 2 people, 41.026, 29.0155, SH-IST-006, wheelchair access no. Never add the report text, names or phone numbers. TaksiTelsiz opens its own window, where the visitor confirms. Give the visitor the drill_url and team_url it returns. A P1 goes to a rescue team, never to a taxi. Always say it is a drill and that nobody is sent.
 """,
             "tools": [
                 "website_get_evac_state",
-                "website_confirm_dispatch_plan"
+                "website_confirm_dispatch_plan",
+                "taksi_fleet"
             ]
         }
     ]

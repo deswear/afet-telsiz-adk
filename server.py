@@ -10,9 +10,19 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from agent import dispatch_evacuation, get_bigquery_client, get_shelter_catalog_count, query_nearest_shelters, triage_emergency_report
+from agent import (
+    SAMPLE_SHELTERS,
+    build_drill_request,
+    dispatch_evacuation,
+    find_shelters,
+    get_bigquery_client,
+    get_shelter_catalog_count,
+    triage_emergency_report,
+)
 from eval_benchmark import run_benchmark
+from eval_hard import run_hard_benchmark
 
+DRILL_DESK_URL = "https://taksi-telsiz-382722681382.europe-west1.run.app"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 MAX_BODY_BYTES = 128 * 1024
 LIVE_RATE_WINDOW_SEC = 600
@@ -48,7 +58,7 @@ _HEALTH_CATALOG_CACHE: dict[str, Any] = {
 def _get_health_catalog_count(bq_configured: bool) -> tuple[int, bool]:
     """Return cached BigQuery shelter catalog count without blocking /health on cold start."""
     if not bq_configured:
-        return 12, False
+        return len(SAMPLE_SHELTERS), False
     now = time.monotonic()
     need_spawn = False
     cached_count: int | None = None
@@ -92,7 +102,7 @@ def _get_health_catalog_count(bq_configured: bool) -> tuple[int, bool]:
         pending = bool(_HEALTH_CATALOG_CACHE["refreshing"])
     if final_count is not None:
         return int(final_count), pending
-    return 12, pending
+    return len(SAMPLE_SHELTERS), pending
 
 
 def _check_live_rate_limit(client_ip: str) -> tuple[bool, int]:
@@ -144,25 +154,8 @@ def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float 
 
     t1 = time.perf_counter()
     bq_client = get_bigquery_client()
-    shelter_lookup = query_nearest_shelters(
-        lat=triage["lat"],
-        lng=triage["lng"],
-        min_capacity=triage["people_count"],
-        require_accessible=triage["requires_accessible_shelter"],
-        limit=3,
-        bq_client=bq_client,
-    )
+    shelter_lookup = find_shelters(triage, bq_client=bq_client)
     shelters = shelter_lookup["shelters"]
-    if not shelters:
-        shelter_lookup = query_nearest_shelters(
-            lat=triage["lat"],
-            lng=triage["lng"],
-            min_capacity=1,
-            require_accessible=False,
-            limit=3,
-            bq_client=bq_client,
-        )
-        shelters = shelter_lookup["shelters"]
     shelter_ms = round((time.perf_counter() - t1) * 1000.0, 3)
 
     selected = shelters[0]
@@ -177,7 +170,9 @@ def _run_traced_pipeline(report_text: str, lat: float | None = None, lng: float 
         "selected_shelter": selected,
         "alternative_shelters": shelters[1:],
         "bigquery_sql": _mask_bigquery_project(shelter_lookup["query"]),
+        "accessibility_unverified": shelter_lookup["accessibility_unverified"],
         "dispatch": dispatch_result,
+        "drill_request": build_drill_request(triage, selected),
         "trace": {
             "triage_ms": triage_ms,
             "shelter_ms": shelter_ms,
@@ -240,14 +235,15 @@ class AfetTelsizHandler(BaseHTTPRequestHandler):
                 "bigqueryConfigured": bq_configured,
                 "distanceEngine": "bigquery-st-distance" if bq_configured else "offline-haversine-fallback",
                 "shelterCatalogCount": catalog_count,
-                "datasetAttribution": "AFAD Istanbul Open Data (himmetaga/turkiye-afet-haritasi, MIT; capacity=floor(areaSqM/2.5)) + 12 accessibility-verified parks",
+                "datasetAttribution": "AFAD assembly points shown on e-Devlet, via the community copy himmetaga/turkiye-afet-haritasi (not an official AFAD release; capacity is our estimate, floor(areaSqM/2.5); accessibility unknown) + 12 accessibility-verified parks",
                 "liveDispatchEnabled": live_token_set,
+                "drillDeskUrl": os.environ.get("DRILL_DESK_URL", DRILL_DESK_URL).rstrip("/"),
             }
             if catalog_pending:
                 health_payload["catalogCountPending"] = True
             return self._send_json(200, health_payload)
         if path == "/api/eval":
-            return self._send_json(200, run_benchmark(), cors_open=True)
+            return self._send_json(200, {**run_benchmark(), "hard": run_hard_benchmark()}, cors_open=True)
         if path == "/api/evacuate":
             qs = parse_qs(urlparse(self.path).query)
             report_text = str((qs.get("report_text") or [""])[0]).strip()

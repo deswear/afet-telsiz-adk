@@ -190,7 +190,7 @@ def run_benchmark() -> dict[str, Any]:
 
         if sc["expected_priority"] == "P1_LIFE_THREAT":
             p1_total += 1
-            if got_priority == "P1_LIFE_THREAT" and out["dispatch"]["sos_payload"] is not None:
+            if got_priority == "P1_LIFE_THREAT" and out["dispatch"]["team"] == "rescue":
                 p1_recalled += 1
 
         acc_ok = True

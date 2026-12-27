@@ -49,7 +49,7 @@
     },
     {
       "name": "evac_dispatch_agent",
-      "instructions": "Build nearest-vehicle dispatch and optional SOS payloads for peer TaksiTelsiz dispatch endpoint. Live dispatch requires explicit operator token and consent (dry_run=true by default).",
+      "instructions": "Prepare a rescue-team request for P1 reports and a nearest-vehicle job at the peer TaksiTelsiz for P2 and P3. A P1 never goes to a taxi: tell the visitor to call 112. Live dispatch requires explicit operator token and consent (dry_run=true by default).",
       "peer_url": "https://taksi-telsiz-382722681382.europe-west1.run.app",
       "tools": [],
       "function": {

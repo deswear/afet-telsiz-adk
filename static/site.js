@@ -2,7 +2,7 @@
 import { EvacApp } from "./evac-app.js";
 
 export class AssistantMount {
-  static GREETING = "I can triage Turkish or English disaster reports, rank the nearest accessible Istanbul assembly shelters, run the 24-scenario safety evaluation, and record a confirmed dry-run dispatch plan.";
+  static GREETING = "I can triage Turkish or English disaster reports, rank the nearest accessible Istanbul assembly shelters, run the 24-scenario safety evaluation, record a confirmed dry-run dispatch plan, and ask the TaksiTelsiz drill desk for a simulated team.";
 
   static DIALOGS = {
     confirm_dispatch_plan: {
@@ -123,7 +123,7 @@ export class AssistantMount {
       }
       return {
         Shelter: `${check.shelter.name} (${check.shelter.shelter_id})`,
-        Accessible: check.shelter.accessible ? "Yes" : "No",
+        Accessible: check.shelter.accessible ? "Yes" : "Not confirmed",
         Passengers: String(args.passenger_count),
         Priority: args.priority,
         Mode: "Dry-run simulation only",

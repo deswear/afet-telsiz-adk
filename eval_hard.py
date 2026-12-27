@@ -1,11 +1,11 @@
 """Harder TR/EN reports: typos, panic, missing details and contradictions.
 
-Two sets, both written before the triage code was run on them:
-- "open": its failures were read, and general gaps they showed were then fixed in agent.py.
-- "held_out": only its total score was read before that fix. It shows whether the fix helps on
-  sentences it was not made for. Do not change agent.py because of a single sentence in it.
+- "seen" (70): written before the triage code was run on them. Their failures, and the sentences
+  themselves, were known when agent.py was improved, so the later score is optimistic.
+- "fresh" (30): written after that change was finished, then run once. This is the score to quote.
+  Do not change agent.py because of a sentence in it; write a new fresh set after the next change.
 A failure is a finding: report it, do not remove the row. We wrote every sentence ourselves, so
-neither score says how the code would do on real emergency calls.
+no score here says how the code would do on real emergency calls.
 """
 
 from __future__ import annotations
@@ -99,11 +99,44 @@ _HELD_OUT: list[tuple[str, str, str, str, int | None, str]] = [
     ("H-MIX-07", "contradiction", "Bu bir tatbikat, yaralı rolündeyiz ama gerçekten kanıyor, Avcılar", P1, None, "avcilar"),
 ]
 
-SETS = {"open": _OPEN, "held_out": _HELD_OUT}
-# Scores of the first run (27 Dec 2026, agent.py at ef296f8), before any change to agent.py.
-FIRST_RUN = {
-    "open": {"priority_accuracy": 0.425, "p1_recall": 0.25, "people_accuracy": 0.7333, "location_accuracy": 0.85},
-    "held_out": {"priority_accuracy": 0.4, "p1_recall": 0.25, "people_accuracy": 0.9167, "location_accuracy": 0.9333},
+_FRESH: list[tuple[str, str, str, str, int | None, str]] = [
+    ("F-01", "typo", "sultanbeylde apartmn coktu komsular altnda", P1, None, "sultanbeyli"),
+    ("F-02", "typo", "abim yaralndı bacagi kaniyo cekmekoy", P1, None, "cekmekoy"),
+    ("F-03", "typo", "bueyukcekmecede 3 kisi disardayiz nereye gidicez", P3, 3, "buyukcekmece"),
+    ("F-04", "typo", "ther is fier in the bilding, Bagcilar", P1, None, "bagcilar"),
+    ("F-05", "typo", "my nan is disbled and we need a lift from Tuzla", P2, None, "tuzla"),
+    ("F-06", "typo", "esenlrde yangn var 2 cocuk iceride", P1, 2, "esenler"),
+    ("F-07", "typo", "toplanma alni nerde bahcelievlr", P3, None, "bahcelievler"),
+    ("F-08", "typo", "hert attack!! send ambulnce Adalar", P1, None, "adalar"),
+    ("F-09", "panic", "OĞLUM ENKAZIN İÇİNDE SESİNİ DUYUYORUM KOŞUN SULTANGAZİ", P1, None, "sultangazi"),
+    ("F-10", "panic", "alevler üst kata çıktı pencereden atlayacağız kağıthane", P1, None, "kagithane"),
+    ("F-11", "panic", "kadın doğuruyor sokakta kimse yok ne yapalım pendik", P1, None, "pendik"),
+    ("F-12", "panic", "oh my god his head is split open, Beyoglu", P1, None, "beyoglu"),
+    ("F-13", "panic", "su yükseliyor arabanın üstündeyiz 3 kişi Silivri", P1, 3, "silivri"),
+    ("F-14", "panic", "elektrik çarptı arkadaşı yerde yatıyor Başakşehir", P1, None, "basaksehir"),
+    ("F-15", "panic", "there are people screaming under the concrete, Zeytinburnu", P1, None, "zeytinburnu"),
+    ("F-16", "panic", "çok sallandı ama iyiyiz bahçedeyiz 8 kişi Kartal", P3, 8, "kartal"),
+    ("F-17", "missing", "burası çok kötü gelin", P3, None, ""),
+    ("F-18", "missing", "we are 6, on the beach", P3, 6, ""),
+    ("F-19", "missing", "babaannem görme engelli, tek başına, Şişli", P2, None, "sisli"),
+    ("F-20", "missing", "need baby formula and a warm place, Uskudar", P2, None, "uskudar"),
+    ("F-21", "missing", "my wife is 9 months along, Atasehir", P2, None, "atasehir"),
+    ("F-22", "missing", "kalbi durdu", P1, None, ""),
+    ("F-23", "missing", "Küçükçekmece gölü kenarında 12 kişiyiz", P3, 12, "kucukcekmece"),
+    ("F-24", "missing", "dedem alzheimer, kaybolduk, Eyüpsultan", P2, None, "eyupsultan"),
+    ("F-25", "contradiction", "Duman yoktu ama şimdi var, Bayrampaşa", P1, None, "bayrampasa"),
+    ("F-26", "contradiction", "Ambulansa gerek yok, sadece araç lazım, 4 kişi, Bakırköy", P3, 4, "bakirkoy"),
+    ("F-27", "contradiction", "I thought he was dead but he is awake now, bleeding a little, Fatih", P1, None, "fatih"),
+    ("F-28", "contradiction", "3 kişi değil 5 kişiyiz, Maltepe", P3, 5, "maltepe"),
+    ("F-29", "contradiction", "Sarıyer'den Beşiktaş'a yürüdük, 2 kişiyiz", P3, 2, "besiktas"),
+    ("F-30", "contradiction", "Nobody trapped, building is empty, 7 people outside, Gungoren", P3, 7, "gungoren"),
+]
+
+SETS = {"seen": _OPEN + _HELD_OUT, "fresh": _FRESH}
+# "seen" on agent.py at ef296f8, before the change. "fresh" was first run after it.
+FIRST_RUN: dict[str, dict[str, float]] = {
+    "seen": {"priority_accuracy": 0.4143, "p1_recall": 0.25, "people_accuracy": 0.8148, "location_accuracy": 0.8857},
+    "fresh": {"priority_accuracy": 0.5667, "p1_recall": 0.4, "people_accuracy": 0.9, "location_accuracy": 0.9667},
 }
 
 
