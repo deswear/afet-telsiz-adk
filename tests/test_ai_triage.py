@@ -9,7 +9,7 @@ from unittest.mock import patch
 import ai_triage
 from agent import triage_emergency_report
 from eval_ai import estimate, score
-from eval_hard import SETS
+from eval_ai_reports import REPORTS
 from server import _run_traced_pipeline
 
 ON = {"AI_TRIAGE": "on", "GOOGLE_CLOUD_PROJECT": "test-project", "AI_TRIAGE_DAILY_LIMIT": "50"}
@@ -109,7 +109,7 @@ class AiTriageTests(unittest.TestCase):
         self.assertEqual(result["drill_request"]["priority"], "P1_LIFE_THREAT")
 
     def test_measurement_counts_and_estimate(self):
-        rows = SETS["fresh"]
+        rows = REPORTS
         self.assertEqual(estimate(rows)["calls"], 60)
         unchanged = score(rows, ["unavailable"] * 60)
         self.assertEqual(unchanged["together_caught"], unchanged["word_list_caught"])
@@ -117,7 +117,7 @@ class AiTriageTests(unittest.TestCase):
         everything = score(rows, ["life_threat"] * 60)
         self.assertEqual(everything["together_caught"], everything["life_threats"])
         self.assertEqual(everything["together_false"], everything["others"])
-        self.assertEqual(score(rows, ["no_danger"] * 60)["wrong_all_clear"], 32)
+        self.assertEqual(score(rows, ["no_danger"] * 60)["wrong_all_clear"], 30)
 
 
 if __name__ == "__main__":

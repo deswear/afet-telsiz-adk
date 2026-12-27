@@ -67,7 +67,8 @@ With `AI_TRIAGE=on`, a report in which the word list finds no life threat is als
 - The model can only raise a priority. It cannot lower one, and it cannot remove the "ask about danger" step.
 - If it is slow (6 seconds), unavailable, unsure or over its daily limit, the word-list result stands.
 - The report text goes to Google, and the page says so while it is on. No key is stored: it uses the service account of the Cloud Run service, which needs the Vertex AI User role and `GOOGLE_CLOUD_PROJECT` (or `BQ_PROJECT_ID`).
-- **Its accuracy has not been measured yet.** `python eval_ai.py` shows the cost estimate without calling anything, `python eval_ai.py --run` makes 60 paid calls and prints the result.
+- First measurement (60 reports, run once): the word list caught 13 of 32 life threats, both together **32 of 32**, with the same 5 false alarms. The prompt had been written with that set known, so this is optimistic. A new set is ready and has not been run.
+- `python eval_ai.py` shows the cost estimate without calling anything, `python eval_ai.py --run` makes 60 paid calls and prints the result.
 
 ## Environment Variables (Cloud Run)
 

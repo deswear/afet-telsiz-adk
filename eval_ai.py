@@ -1,9 +1,14 @@
-"""Measure the Gemini reading on the "fresh" reports of eval_hard.py.
+"""Measure the Gemini reading on the reports in eval_ai_reports.py.
 
 python eval_ai.py          shows the number of calls and the cost estimate, and calls nothing
 python eval_ai.py --run    makes one paid call per report (needs AI_TRIAGE=on, a project and Vertex AI access)
 
-The prompt has no example from the set. Do not change it because of a sentence in the set.
+The reports were written after the prompt was finished. Do not change it because of a sentence there.
+
+First measurement, 27 Dec 2026, on the "fresh" set of eval_hard.py, run once: the word list caught 13 of 32
+life threats, both together 32 of 32, with the same 5 false alarms out of 28. That prompt was written with
+the set known and named two of its harmless situations (a TV picture, a barbecue), so it is optimistic. The
+hint is gone and the new set replaces it. Not measured again yet.
 """
 
 from __future__ import annotations
@@ -14,7 +19,7 @@ from typing import Any
 
 import ai_triage
 from agent import triage_emergency_report
-from eval_hard import P1, SETS
+from eval_ai_reports import P1, REPORTS
 
 # USD per million tokens, gemini-3.5-flash-lite, global endpoint, standard tier, read 27 Dec 2026:
 # https://cloud.google.com/vertex-ai/generative-ai/pricing
@@ -59,7 +64,7 @@ def score(rows: list[Any], verdicts: list[str]) -> dict[str, Any]:
 
 
 def main() -> None:
-    rows = SETS["fresh"]
+    rows = REPORTS
     print("estimate", estimate(rows))
     if "--run" not in sys.argv:
         print("Nothing was called. Add --run to make the paid calls.")
