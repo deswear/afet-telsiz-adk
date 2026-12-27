@@ -1,22 +1,29 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
+from pathlib import Path
 from unittest.mock import patch
 
 from agent import (
+    _CHECKED_PARKS,
+    SAMPLE_SHELTERS,
     _bosphorus_side,
     _detect_people,
     build_bigquery_shelter_query,
     dispatch_evacuation,
+    load_offline_shelters,
     query_nearest_shelters,
     run_evacuation_pipeline,
     triage_emergency_report,
 )
+from build_shelter_catalog import build_catalog
+from eval_hard import run_hard_benchmark
 from eval_benchmark import run_benchmark
 from server import create_http_server
 
@@ -76,6 +83,108 @@ class AfetTelsizAdkTests(unittest.TestCase):
         for text in ("Taksim'de kalabalık çoktu, 2 kişi yön soruyor", "Kadıköy'de kazan dairesi önünde 2 kişi bekliyor"):
             with self.subTest(text=text):
                 self.assertEqual(triage_emergency_report(text)["priority"], "P3_GENERAL_EVAC")
+
+    def test_common_life_threat_wording_is_p1(self) -> None:
+        for text in (
+            "He is not breathing, Sisli",
+            "She can't breathe, Fatih",
+            "My uncle is unresponsive in Kartal",
+            "He passed out, Pendik",
+            "The corridor is full of smoke, Tuzla",
+            "I think there is a gas leak, Maltepe",
+            "We can't get out, Besiktas",
+            "Her arm is broken, Kadikoy",
+            "He has chest pain, Fatih",
+            "The ceiling fell on us, Sisli",
+            "İmdat, Kartal",
+            "Amcamın bilinci yok, Fatih",
+            "Teyzem bayıldı, Şişli",
+            "Kardeşim cevap vermiyor, Tuzla",
+            "Koridor duman dolu, Pendik",
+            "Gaz kaçağı var, Maltepe",
+            "Dışarı çıkamıyoruz, Kadıköy",
+            "Bacağı kırıldı, Beykoz",
+            "Başından kan akıyor, Avcılar",
+            "Üzerimize dolap düştü, Esenler",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["priority"], "P1_LIFE_THREAT")
+
+    def test_ended_or_absent_threats_are_not_p1(self) -> None:
+        for text in (
+            "Yangın söndü, Tuzla'da 2 kişiyiz",
+            "Kimse yaralanmadı, Kartal'da 4 kişiyiz",
+            "Yaralımız yok, Pendik",
+            "Duman yok, Fatih",
+            "Yangın merdiveninin yanındayız, Şişli",
+            "Nobody is hurt, 2 adults in Kadikoy",
+            "We are next to the fire station, Sisli",
+            "We are all breathing fine, Fatih",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["priority"], "P3_GENERAL_EVAC")
+        self.assertEqual(triage_emergency_report("Yangın söndürülemedi, Tuzla")["priority"], "P1_LIFE_THREAT")
+
+    def test_people_who_cannot_walk_or_need_medicine_are_p2(self) -> None:
+        for text in (
+            "Dedem yürüyemiyor, Fatih",
+            "Yatalak hastamız var, Tuzla",
+            "He can't walk, Sisli",
+            "She is bedridden, Kartal",
+            "İnsülini bitti, Pendik",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["priority"], "P2_VULNERABLE_EVAC")
+
+    def test_one_letter_typos_are_read_and_reported(self) -> None:
+        cases = {
+            "yarlı var Fatih": ("P1_LIFE_THREAT", "fatih"),
+            "enakz altında Sisli": ("P1_LIFE_THREAT", "sisli"),
+            "traped in Kartal": ("P1_LIFE_THREAT", "kartal"),
+            "2 kişi zeytinbrunu": ("P3_GENERAL_EVAC", "zeytinburnu"),
+            "2 kişi gaziosmnpasada": ("P3_GENERAL_EVAC", "gaziosmanpasa"),
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                got = triage_emergency_report(text)
+                self.assertEqual((got["priority"], got["district"]), expected)
+                self.assertTrue(got["spelling_fixes"])
+                self.assertIn("spelling", got["summary"].lower())
+
+    def test_real_words_are_not_changed_into_threats_or_districts(self) -> None:
+        for text in (
+            "Yararlı bilgi lazım, Fatih",
+            "Nefis bir yemek, Fatih",
+            "Yaygın bir soru, Fatih",
+            "He tapped on the door, Fatih",
+            "Dog breeding farm, Fatih",
+            "Tuzlu su, Fatih",
+            "Kartel haberi, Fatih",
+            "Burada yemek çoktur, Fatih",
+        ):
+            with self.subTest(text=text):
+                got = triage_emergency_report(text)
+                self.assertEqual((got["priority"], got["district"], got["spelling_fixes"]), ("P3_GENERAL_EVAC", "fatih", []))
+
+    def test_district_endings_without_an_apostrophe_are_read(self) -> None:
+        for text, district in (
+            ("Beylikdüzünde 2 kişi", "beylikduzu"),
+            ("Kartaldayız", "kartal"),
+            ("Pendikteyim", "pendik"),
+            ("Zeytinburnundayız", "zeytinburnu"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(triage_emergency_report(text)["district"], district)
+
+    def test_hard_reports_do_not_get_worse(self) -> None:
+        lower_is_better = {"false_p1_rate", "asked_without_danger"}
+        hard = run_hard_benchmark()
+        for score, first in hard["fresh"]["first_run"].items():
+            with self.subTest(score=score):
+                check = self.assertLessEqual if score in lower_is_better else self.assertGreaterEqual
+                check(hard["fresh"][score], first)
+        self.assertGreaterEqual(hard["seen"]["p1_recall"], 0.96)
+        self.assertEqual(hard["seen"]["p1_caught_or_asked"], 1.0)
 
     def test_people_count_accepts_turkish_suffixes(self) -> None:
         self.assertEqual(triage_emergency_report("Pendik'te göçükte 3 kişiyiz")["people_count"], 3)
@@ -350,7 +459,7 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 post.assert_not_called()
                 self.assertEqual(result["dispatch"]["held"], "location_not_recognised")
                 self.assertIsNone(result["dispatch"]["job_payload"])
-                self.assertIsNone(result["dispatch"]["sos_payload"])
+                self.assertIsNone(result["dispatch"]["rescue_payload"])
 
     def test_bigquery_sql_is_parameterized(self) -> None:
         sql = build_bigquery_shelter_query("demo.evac_dispatch.evac_shelters")
@@ -434,20 +543,93 @@ class AfetTelsizAdkTests(unittest.TestCase):
         self.assertTrue(p2["selected_shelter"]["accessible"])
         self.assertTrue(p2["selected_shelter"]["same_side"])
 
-    def test_dispatch_dry_run_for_p1_and_p3(self) -> None:
-        p1 = run_evacuation_pipeline("Kadikoy enkaz altinda 2 yarali var", dry_run=True)
-        self.assertEqual(p1["triage"]["priority"], "P1_LIFE_THREAT")
-        self.assertTrue(p1["dispatch"]["dry_run"])
-        self.assertEqual(p1["dispatch"]["job_payload"]["selectionMode"], "nearest")
-        self.assertIsNotNone(p1["dispatch"]["sos_payload"])
+    def test_life_threat_goes_to_a_rescue_team_and_never_to_a_taxi(self) -> None:
+        with patch("agent._post_json") as post:
+            for dry_run in (True, False):
+                got = run_evacuation_pipeline(
+                    "Kadikoy enkaz altinda 2 yarali var", dry_run=dry_run, dispatch_base_url="http://dispatch.invalid"
+                )["dispatch"]
+                self.assertEqual(got["team"], "rescue")
+                self.assertTrue(got["call_112"])
+                self.assertIsNone(got["job_payload"])
+                self.assertEqual(got["rescue_payload"]["people_count"], 2)
+            self.assertEqual(got["held"], "needs_rescue_team")
+            post.assert_not_called()
 
-        p3 = run_evacuation_pipeline("Taksim 2 kisi genel tahliye talebi", dry_run=True)
-        self.assertEqual(p3["triage"]["priority"], "P3_GENERAL_EVAC")
-        self.assertEqual(p3["dispatch"]["job_payload"]["selectionMode"], "nearest")
-        self.assertIsNone(p3["dispatch"]["sos_payload"])
+    def test_people_without_a_life_threat_get_an_evacuation_vehicle(self) -> None:
+        for text in ("Taksim 2 kisi genel tahliye talebi", "Üsküdar'da 2 yaşlı tahliye bekliyor"):
+            with self.subTest(text=text):
+                got = run_evacuation_pipeline(text, dry_run=True)["dispatch"]
+                self.assertTrue(got["dry_run"])
+                self.assertEqual(got["team"], "vehicle")
+                self.assertFalse(got["call_112"])
+                self.assertEqual(got["job_payload"]["selectionMode"], "nearest")
+                self.assertIsNone(got["rescue_payload"])
 
-        direct = dispatch_evacuation(p3["triage"], p3["selected_shelter"], dry_run=True)
-        self.assertTrue(direct["dry_run"])
+    def test_no_danger_word_is_not_treated_as_proof_of_no_danger(self) -> None:
+        quiet = triage_emergency_report("Taksim 2 kisi genel tahliye talebi")
+        self.assertTrue(quiet["confirm_no_danger"])
+        self.assertIn("Ask whether anyone is hurt or trapped", quiet["summary"])
+        self.assertFalse(triage_emergency_report("Taksim yangin var")["confirm_no_danger"])
+
+    def test_drill_request_carries_no_report_text(self) -> None:
+        got = run_evacuation_pipeline("Taksim'de Ayşe ve 2 yaşlı bekliyor", dry_run=True)
+        self.assertEqual(
+            sorted(got["drill_request"]), ["accessible", "lat", "lng", "people_count", "priority", "shelter_id"]
+        )
+        self.assertNotIn("Ayşe", json.dumps(got["drill_request"], ensure_ascii=False))
+        self.assertIsNone(run_evacuation_pipeline("2 yaşlı bekliyor", dry_run=True)["drill_request"])
+
+    def test_distant_verified_shelter_loses_to_a_near_one_with_unknown_access(self) -> None:
+        near = {
+            "shelter_id": "AFAD-34-1", "name": "Silivri Parkı", "district": "Silivri", "side": "europe",
+            "lat": 41.075, "lng": 28.249, "capacity": 900, "accessible": False,
+        }
+        text = "Silivri'de 2 yasli tahliye bekliyor"
+        with patch("agent.SAMPLE_SHELTERS", _CHECKED_PARKS):
+            far = run_evacuation_pipeline(text)
+        self.assertGreater(far["selected_shelter"]["distance_km"], 50)
+        with patch("agent.SAMPLE_SHELTERS", _CHECKED_PARKS + [near]):
+            got = run_evacuation_pipeline(text)
+            self.assertEqual(got["selected_shelter"]["shelter_id"], "AFAD-34-1")
+            self.assertEqual(got["selected_shelter"]["accessibility"], "unknown")
+            self.assertTrue(got["accessibility_unverified"])
+            # A place known to have steps is never offered, however near it is.
+            uskudar = run_evacuation_pipeline("Üsküdar meydanında 2 yaşlı bekliyor")
+            self.assertEqual(uskudar["selected_shelter"]["shelter_id"], "SH-IST-006")
+            self.assertEqual(uskudar["selected_shelter"]["accessibility"], "verified")
+            self.assertFalse(uskudar["accessibility_unverified"])
+
+    def test_offline_catalog_file_is_used_when_present(self) -> None:
+        row = {
+            "shelter_id": "AFAD-34-7", "name": "Test Parkı", "district": "Tuzla", "side": "anatolia",
+            "lat": 40.816, "lng": 29.303, "capacity": 100, "accessible": False,
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "shelters.json"
+            path.write_text(json.dumps({"shelters": [row]}), encoding="utf-8")
+            self.assertEqual(len(load_offline_shelters(path)), 13)
+            path.write_text("{broken", encoding="utf-8")
+            self.assertEqual(len(load_offline_shelters(path)), 12)
+            self.assertEqual(len(load_offline_shelters(Path(folder) / "missing.json")), 12)
+
+    def test_catalog_builder_keeps_istanbul_rows_and_marks_access_unverified(self) -> None:
+        def feature(city: str, area: int, number: int) -> dict:
+            return {
+                "geometry": {"type": "Point", "coordinates": [29.303, 40.816]},
+                "properties": {
+                    "id": f"afad-34-{number}", "name": " Park ", "city": city, "district": "ÇEKMEKÖY", "areaSqM": area,
+                },
+            }
+
+        rows = build_catalog({"features": [feature("İstanbul", 501, 9), feature("Konya", 501, 8), feature("İstanbul", 2, 7)]})
+        self.assertEqual(
+            rows,
+            [{
+                "shelter_id": "AFAD-34-9", "name": "Park", "district": "Çekmeköy", "side": "anatolia",
+                "lat": 40.816, "lng": 29.303, "capacity": 200, "accessible": False,
+            }],
+        )
 
     def test_eval_benchmark_hits_p1_recall_and_accessibility_targets(self) -> None:
         report = run_benchmark()
@@ -469,7 +651,8 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 self.assertTrue(health["ok"])
                 self.assertEqual(health["service"], "afet-telsiz-adk")
                 self.assertIn("distanceEngine", health)
-                self.assertEqual(health["shelterCatalogCount"], 12)
+                self.assertEqual(health["shelterCatalogCount"], len(SAMPLE_SHELTERS))
+                self.assertTrue(health["drillDeskUrl"].startswith("https://taksi-telsiz-"))
                 self.assertIn("datasetAttribution", health)
                 self.assertFalse(health["liveDispatchEnabled"])
 
@@ -517,6 +700,7 @@ class AfetTelsizAdkTests(unittest.TestCase):
                 eval_data = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(eval_data["total"], 24)
                 self.assertEqual(eval_data["p1_recall"], 1.0)
+                self.assertEqual(eval_data["hard"]["fresh"]["total"], 60)
 
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/agent-manifest.json", timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
@@ -574,6 +758,79 @@ class AfetTelsizAdkTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
             thread.join(timeout=3)
+
+
+class ThreatByKindTests(unittest.TestCase):
+    """Danger described without the plain words "trapped", "injured" or "fire"."""
+
+    def assert_priority(self, priority, reports):
+        for report in reports:
+            with self.subTest(report=report):
+                self.assertEqual(triage_emergency_report(report)["priority"], priority)
+
+    def test_danger_in_other_words_is_a_life_threat(self):
+        self.assert_priority("P1_LIFE_THREAT", [
+            # Fire
+            "Alt katta alevler var, Kartal", "perdeler yanıyor yetişin", "the kitchen is on fire", "flames in the stairwell",
+            # Heart, stroke, seizure
+            "babam felç geçiriyor galiba", "sara nöbeti geçiriyor", "her face is drooping and speech is slurred",
+            "hart atack please come", "oksijen tüpü bitti", "nabzı yok", "his chest feels tight",
+            # Breathing
+            "hava alamıyor morardı", "her throat is closing up", "çocuğun boğazına lokma kaçtı", "he turned blue",
+            # Wounds, falls
+            "kafası yarıldı", "kanlar içinde", "blood everywhere", "parmağı koptu", "balkondan düştü", "she fell from the roof",
+            "bıçaklandı", "somebody got shot", "elini yaktı kötü yanık var",
+            # Water, electricity, blast
+            "sel sularına kapıldılar", "arabanın çatısındayız su çok hızlı", "the water keeps rising", "two men are drowning",
+            "cereyana kapıldı", "he was electrocuted", "tüp patladı", "there was an explosion",
+            # Caught inside
+            "asansörde kaldık", "ayağı kolonun altında sıkıştı", "sesler geliyor betonun altından", "someone is screaming below the slab",
+            "my arm is pinned", "door is jammed we can't leave",
+            # Birth, poisoning, not responding
+            "doğum başladı", "suyu geldi sancısı var", "my wife is in labor", "the baby is coming now", "bir kutu ilaç içti",
+            "he took too many pills", "yerde hareketsiz yatıyor", "kendine gelmiyor", "he is not responding", "babam ölüyor",
+            "please send an ambulance",
+        ])
+
+    def test_harmless_uses_of_danger_words_are_not_life_threats(self):
+        self.assert_priority("P3_GENERAL_EVAC", [
+            "Ambulansa gerek yok, sadece çadır lazım", "we don't need an ambulance, just a ride", "ışıklar yanıyor, evdeyiz",
+            "trafik sıkıştı, yürüyoruz", "alev yok, duman yok, dışarıdayız", "no flames, no blood, we are all fine",
+            "lastik patladı, yolda bekliyoruz", "my phone is dying, where is the park", "durum kontrol altında, park nerede",
+            "ağacın altında bekliyoruz", "geri dönüyoruz, yol açık mı", "çok kişi vardı, park doluydu", "köyde hava iyi oluyor",
+            "patlama olmadı, iyiyiz", "the shelter fell short of blankets", "we are out of the water bottles",
+        ])
+
+    def test_more_people_who_need_accessible_transport(self):
+        self.assert_priority("P2_VULNERABLE_EVAC", [
+            "babaannem demans", "my wife is 8 months along", "need diapers and baby formula", "my father is blind",
+            "yenidoğanımız var", "annem kemoterapi görüyor", "she uses a walker", "eşim felçli, taşınması lazım",
+        ])
+
+    def test_unclear_report_is_held_until_someone_asks_about_danger(self):
+        for report in ("gelin buraya, Kartal", "we are fine but the man next door is silent, Kartal", "babam yürüyemiyor, Kartal"):
+            with self.subTest(report=report):
+                triage = triage_emergency_report(report)
+                self.assertTrue(triage["confirm_no_danger"])
+                sent = dispatch_evacuation(triage, {"name": "Park"}, dispatch_base_url="http://127.0.0.1:9", dry_run=False)
+                self.assertEqual(sent["held"], "ask_about_danger")
+                self.assertIsNone(sent["job_response"])
+
+    def test_calm_report_needs_no_question(self):
+        for report in ("iyiyiz, 3 kişiyiz, Kartal", "everyone is safe, need a ride, Sisli", "Pendik'te toplanma alanı nerede"):
+            with self.subTest(report=report):
+                self.assertFalse(triage_emergency_report(report)["confirm_no_danger"])
+
+    def test_people_count_without_a_noun(self):
+        self.assertEqual(triage_emergency_report("we are 7, at the park")["people_count"], 7)
+        self.assertEqual(triage_emergency_report("there are 4 of us")["people_count"], 4)
+        self.assertEqual(triage_emergency_report("we are 5 minutes away")["people_count"], 1)
+
+    def test_place_left_behind_is_not_the_location(self):
+        self.assertEqual(triage_emergency_report("Kartal'dan Pendik'e yürüdük")["district"], "pendik")
+        self.assertEqual(triage_emergency_report("we walked from Fatih to Sisli")["district"], "sisli")
+        # Still on the way or not said: ask.
+        self.assertFalse(triage_emergency_report("Kartal'dan Pendik'e gitmek istiyoruz")["location_recognized"])
 
 
 if __name__ == "__main__":

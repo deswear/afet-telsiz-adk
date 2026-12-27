@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS `evac_dispatch.evac_incidents` (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP()
 );
 
--- 12 real Istanbul AFAD/IBB assembly parks (European & Anatolian shores)
+-- 12 Istanbul parks used as assembly areas (European & Anatolian shores)
 INSERT INTO `evac_dispatch.evac_shelters` (shelter_id, name, district, side, location, capacity, accessible)
 VALUES
   ('SH-IST-001', 'Taksim Gezi Parkı Toplanma Alanı', 'Beyoğlu', 'europe', ST_GEOGPOINT(28.9870, 41.0383), 3500, TRUE),

@@ -13,21 +13,42 @@ Multi-agent emergency evacuation triage, BigQuery GIS shelter routing, and `Taks
 flowchart LR
     Report["Voice / Text Report (TR/EN)"] --> Triage["evac_triage_agent (P1 / P2 / P3)"]
     Triage --> Shelter["evac_shelter_agent (BigQuery ST_DISTANCE / Haversine)"]
-    Shelter --> Dispatch["evac_dispatch_agent (TaksiTelsiz /api/jobs + /api/sos)"]
+    Shelter --> Dispatch["evac_dispatch_agent"]
+    Dispatch -->|P1| Rescue["Rescue team + 'call 112'"]
+    Dispatch -->|P2, P3| Vehicle["Evacuation vehicle (TaksiTelsiz)"]
 ```
 
 1. **`evac_triage_agent`**: Parses TR/EN reports into structured priority (`P1_LIFE_THREAT`, `P2_VULNERABLE_EVAC`, `P3_GENERAL_EVAC`), passenger count, accessibility requirement, and coordinates.
 2. **`evac_shelter_agent`**: Runs a parameterized BigQuery GIS query (`ST_DISTANCE`, `ST_GEOGPOINT`) filtering by capacity and accessibility, with an automatic offline Haversine fallback.
-3. **`evac_dispatch_agent`**: Builds nearest-vehicle dispatch and SOS payloads for `TaksiTelsiz`. Public demo mode locks `dry_run=false` behind `AFET_LIVE_DISPATCH_TOKEN` (`hmac.compare_digest` + per-IP rate limit: 5 requests / 10 min, returning HTTP `403` without a valid token).
+3. **`evac_dispatch_agent`**: Prepares a rescue-team request for P1 and a nearest-vehicle job at `TaksiTelsiz` for P2 and P3. A life threat never goes to a taxi. No rescue service is connected, so a P1 is only prepared and the page tells the visitor to call 112. Public demo mode locks `dry_run=false` behind `AFET_LIVE_DISPATCH_TOKEN` (`hmac.compare_digest` + per-IP rate limit: 5 requests / 10 min, returning HTTP `403` without a valid token).
+
+## Drill desk (two linked sites)
+
+The hand-over can be tried end to end without sending anyone:
+
+1. Run a report, then press **Send to the drill desk**. Only the priority, number of people, wheelchair need, location and assembly area go to TaksiTelsiz, never the report text.
+2. Open the team screen in a second tab or on a phone (QR code) and press **Accept**. The status on this page changes.
+3. If nobody accepts within 10 seconds, the request moves to the next unit. Every step is listed with its time.
+
+The two sites and the offer queue are real, the units are simulated. The browser assistant can do the same through the published partner network: it calls `taksi_fleet` after a consent card, and TaksiTelsiz opens its own window where the visitor confirms.
 
 ## Verified Benchmark & Tests
 
-- Unit tests: **18/18 passed** (`tests/test_agent.py`, including fail-closed `403` check on unauthorized `dry_run=false`)
+- Unit tests: **55/55 passed** (`tests/test_agent.py`, including fail-closed `403` check on unauthorized `dry_run=false`)
+- Harder reports (`eval_hard.py`: typos, slang, panic, negations, mixed languages), triage only:
+  - 60 new reports, written after the code was finished and run once: life threats recognised **41%** (13 of 32), priority **52%**, people 100%, place 100%. The code before this change recognised 28% of the same life threats.
+  - All 19 life threats it did not recognise were held with "ask whether anyone is hurt or trapped" instead of being treated as safe. The price: 71% of the 28 reports without a life threat get the same question, and 18% are wrongly marked P1.
+  - 160 earlier reports in three rounds: 25%, 40% and 34% of life threats on each first run. The code was then improved against them, so their score today is not a measure of new reports.
+  - Every new round scores low again, because a word list does not generalise. A person must check every report.
 - 24-scenario TR/EN evaluation (`eval_benchmark.py`), a hand-written fixture run on the offline 12-park list, not a measure of real-world accuracy:
   - Priority accuracy: **100.0%** (24/24)
   - P1 life-threat recall: **100.0%**
   - Accessibility compliance: **100.0%**
   - Latency: **avg 0.104 ms / p95 0.211 ms** (offline Haversine path)
+
+## Assembly area data
+
+BigQuery holds 3,136 Istanbul areas: 12 checked parks and 3,124 AFAD records as shown on e-Devlet, taken from a community copy. It is not an official AFAD release, and AFAD publishes no open licence for it. Capacity is our estimate and wheelchair access is unknown, so the page says so. Without BigQuery the 12 parks are used, or all areas if you build the file in [data/README.md](data/README.md).
 
 ## Local Quickstart
 
@@ -43,5 +64,6 @@ Open `http://127.0.0.1:8780` to use the bilingual (`EN | TR`) console with the l
 
 - `BQ_PROJECT_ID` (optional): enables live BigQuery GIS execution; otherwise runs offline Haversine fallback. Internal project IDs are masked in the UI SQL preview.
 - `GEMINI_MODEL` (default: `gemini-2.5-flash`)
+- `DRILL_DESK_URL` (default: the public TaksiTelsiz): where drill requests go.
 - `TAKSI_TELSIZ_URL`: base URL of the companion `TaksiTelsiz` dispatch service.
 - `AFET_LIVE_DISPATCH_TOKEN` (optional secret): enables authorized `dry_run=false` live dispatch.

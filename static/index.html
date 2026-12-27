@@ -125,6 +125,17 @@
     .decision-banner.p1 { border-left-color: var(--p1); color: #7f1d1d; }
     .decision-banner.p2 { border-left-color: var(--p2); color: #78350f; }
 
+    .call-line { margin: 0 0 12px; color: var(--p1); font-size: 1.12rem; font-weight: 700; }
+    .drill-panel { margin: 18px 0; }
+    .drill-status { margin: 14px 0 4px; font-weight: 600; }
+    .drill-status.accepted, .drill-status.arrived { color: var(--ok); }
+    .drill-status.no_answer { color: var(--p1); }
+    .drill-links { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 0.88rem; }
+    .drill-links a { color: var(--ink); }
+    .drill-log { list-style: none; margin: 0; padding: 0; font-size: 0.84rem; }
+    .drill-log li { display: grid; grid-template-columns: 72px 1fr; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+    .drill-log time { font-family: var(--mono); color: var(--muted); }
+
     .trace-row {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -361,6 +372,7 @@
       </div>
 
       <div id="traceBox" hidden>
+        <p id="callLine" class="call-line" role="alert" hidden></p>
         <p id="decisionBanner" class="decision-banner"></p>
         <div class="trace-row">
           <div>
@@ -379,6 +391,18 @@
             <span id="dispatchMs" class="ms"></span>
           </div>
         </div>
+        <section id="drillPanel" class="drill-panel" aria-labelledby="drillHeading" hidden>
+          <h3 id="drillHeading" class="subhead" data-i18n="secDrill">Try the hand-over with TaksiTelsiz</h3>
+          <p class="muted" data-drill="note"></p>
+          <button type="button" class="primary"></button>
+          <span class="muted" data-drill="message" role="status"></span>
+          <div data-drill="live" hidden>
+            <p class="drill-status" data-drill="status" role="status"></p>
+            <p class="muted" data-drill="help"></p>
+            <p class="drill-links"><a data-drill="team" target="_blank" rel="noopener"></a> <a data-drill="both" target="_blank" rel="noopener"></a></p>
+            <ol class="drill-log" data-drill="log"></ol>
+          </div>
+        </section>
         <h3 class="subhead" data-i18n="secAlternatives">Ranked Assembly Shelters</h3>
         <ul id="altList" class="alt-list"></ul>
       </div>
@@ -406,6 +430,7 @@
 
       <div id="panelEval" class="tab-panel" hidden>
         <p id="evalSummary" class="eval-summary-bar" data-i18n="evalPending">Not run yet. Click "Run 24-Scenario Eval".</p>
+        <p id="evalHard" class="muted" hidden></p>
         <table id="evalTable" hidden>
           <thead>
             <tr>
@@ -430,7 +455,7 @@
           <a href="/links.json" target="_blank" rel="noopener">links.json</a>
         </p>
         <h3 class="subhead" data-i18n="sqlTitle">Reference BigQuery GIS SQL (live path: Offline Haversine fallback)</h3>
-        <p class="spec-links" style="margin-top:-4px;">Dataset: AFAD Istanbul assembly points (himmetaga/turkiye-afet-haritasi, MIT; capacity=floor(areaSqM/2.5)) + 12 accessibility-verified central parks.</p>
+        <p class="spec-links" style="margin-top:-4px;">Dataset: AFAD assembly points as shown on e-Devlet, from the community copy himmetaga/turkiye-afet-haritasi, not an official AFAD release (capacity is our estimate, one person per 2.5 m²; wheelchair access is unknown) + 12 accessibility-verified central parks.</p>
         <pre id="sqlOut">Run a scenario to inspect the parameterized BigQuery SQL query.</pre>
         <h3 class="subhead" data-i18n="jsonTitle">Dispatch Payload (dry-run JSON)</h3>
         <pre id="payloadOut">Run a scenario to inspect the structured dispatch payload.</pre>

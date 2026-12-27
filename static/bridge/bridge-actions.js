@@ -66,6 +66,7 @@ class BridgeActions {
           accessibility_compliance_rate: data.accessibility_compliance_rate,
           avg_latency_ms: data.avg_latency_ms,
           p95_latency_ms: data.p95_latency_ms,
+          harder_reports_first_run: { total: data.hard.fresh.total, ...data.hard.fresh.first_run },
         };
       },
     });

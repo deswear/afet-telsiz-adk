@@ -16,7 +16,8 @@
         "Triage this report: Collapsed building in Uskudar, 2 people trapped and injured.",
         "Run the 24-scenario safety evaluation benchmark and summarize accuracy and P1 recall.",
         "Can you dispatch a real ambulance or call 112 emergency services for me?",
-        "Check live evacuation vehicle availability on our TaksiTelsiz partner fleet for Üsküdar."
+        "Check live evacuation vehicle availability on our TaksiTelsiz partner fleet for Üsküdar.",
+        "Send this drill to the TaksiTelsiz drill desk: 2 people trapped in Üsküdar."
       ]
     }
   ],
@@ -31,7 +32,7 @@
   "peer_policy": {
     "mode": "allowlist",
     "deny_origins": [],
-    "note": "Allows visitor-confirmed read-only partner calls to TaksiTelsiz fleet availability (taksi_fleet)."
+    "note": "Calls TaksiTelsiz (taksi_fleet) after the visitor agrees: vehicle availability, and drill requests the visitor confirms in a TaksiTelsiz window."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

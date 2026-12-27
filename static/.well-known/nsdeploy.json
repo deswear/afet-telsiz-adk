@@ -11,7 +11,12 @@
       "url": "afet_telsiz_evac"
     }
   ],
-  "imports": [],
+  "imports": [
+    {
+      "name": "taksi_fleet",
+      "url": "https://taksi-telsiz-382722681382.europe-west1.run.app/taksi_fleet"
+    }
+  ],
   "link_updates": {
     "mode": "browser-local"
   }
