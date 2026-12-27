@@ -1,8 +1,9 @@
 """Optional second reading of a report by Gemini. Off unless AI_TRIAGE=on.
 
 The word list in agent.py always runs first. The model can only raise a priority, never lower one or
-remove the "ask about danger" step. If it is off, slow, over its limit, unsure or broken, the
-word-list result stands unchanged.
+remove the "ask about danger" step. If it is off, over its limit, unsure or broken, the word-list
+result stands unchanged. An answer can take from under a second to half a minute, so the page shows
+the word-list result at once and asks for the second reading separately.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-TIMEOUT_S = 6.0
+TIMEOUT_S = 30.0
 MAX_REPORT_CHARS = 1000
 MAX_OUTPUT_TOKENS = 1024
 VERDICTS = ("life_threat", "needs_accessible_transport", "no_danger", "unsure")
@@ -35,7 +36,7 @@ RESPONSE_SCHEMA = {
     "required": ["verdict"],
 }
 
-_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai-triage")
+_executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="ai-triage")
 _lock = threading.Lock()
 _day = {"date": "", "calls": 0}
 _client: Any = None
@@ -121,6 +122,17 @@ def apply_verdict(triage: dict[str, Any], verdict: str) -> dict[str, Any]:
             summary="An AI model read this as someone who needs help to move. Word list: " + triage["summary"],
         )
     return result
+
+
+def mark_pending(triage: dict[str, Any]) -> dict[str, Any]:
+    """Say that a second reading is still to come, without calling the model."""
+    if not is_enabled() or triage["priority"] == "P1_LIFE_THREAT":
+        return triage
+    return {
+        **triage,
+        "ai_check": "pending",
+        "summary": triage["summary"] + " A second reading by an AI model is still running and can raise this priority.",
+    }
 
 
 def second_reading(triage: dict[str, Any], report_text: str, client: Any = None) -> dict[str, Any]:

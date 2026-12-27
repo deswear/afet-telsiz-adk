@@ -92,6 +92,15 @@ class AiTriageTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 0.4)
         self.assertEqual(after["ai_check"], "unavailable")
 
+    def test_quick_answer_does_not_call_the_model(self):
+        client = says("life_threat")
+        with patch.dict(os.environ, ON, clear=True), patch.object(ai_triage, "_get_client", return_value=client):
+            quick = _run_traced_pipeline(UNCLEAR, wait_for_ai=False)["triage"]
+            self.assertEqual((quick["ai_check"], quick["priority"], client.calls), ("pending", "P3_GENERAL_EVAC", []))
+            self.assertNotIn("ai_check", _run_traced_pipeline("Kartal'da yangın var", wait_for_ai=False)["triage"])
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertNotIn("ai_check", _run_traced_pipeline(UNCLEAR, wait_for_ai=False)["triage"])
+
     def test_daily_limit_stops_the_calls(self):
         client = says("life_threat")
         env = {**ON, "AI_TRIAGE_DAILY_LIMIT": "1"}

@@ -8,7 +8,11 @@ The reports were written after the prompt was finished. Do not change it because
 First measurement, 27 Dec 2026, on the "fresh" set of eval_hard.py, run once: the word list caught 13 of 32
 life threats, both together 32 of 32, with the same 5 false alarms out of 28. That prompt was written with
 the set known and named two of its harmless situations (a TV picture, a barbecue), so it is optimistic. The
-hint is gone and the new set replaces it. Not measured again yet.
+hint is gone and the new set replaces it.
+
+Second measurement, 27 Dec 2026, on eval_ai_reports.py, run once: the word list 9 of 30, both together
+30 of 30, the same 8 false alarms out of 30, 2 calls without an answer (both harmless reports), 0.0062 USD.
+Median 8.4 seconds, slowest 28.6, which is why the page does not wait for the model.
 """
 
 from __future__ import annotations
